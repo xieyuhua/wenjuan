@@ -137,7 +137,16 @@ const statusTabs = [
   { label: '全部', value: 'all' }
 ]
 
-const modeText = computed(() => VERIFY_MODE_MAP[app.verifyMode] || '仅后台核销')
+const modeText = computed(() => {
+  const base = VERIFY_MODE_MAP[app.verifyMode] || '仅后台核销'
+  const role = user.profile?.role || 'user'
+  const canOthers = user.isAdmin || app.verifyRoles.includes(role)
+  // 只有「本部门及下级 / 该表单全部」两档才受角色名单限制
+  if (!canOthers && (app.verifyMode === 'dept' || app.verifyMode === 'all')) {
+    return `${base}（你的角色仅能核销本人记录）`
+  }
+  return base
+})
 const emptyText = computed(() => {
   if (verifyStatus.value === 'pending') {
     return keyword.value || formId.value ? '没有匹配的待核销记录' : '当前没有待核销记录'

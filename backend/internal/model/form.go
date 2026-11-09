@@ -9,17 +9,20 @@ const (
 )
 
 // 核销模式（角色档 switch.verify_mode 与表单档双重开关，取更严格的一档）
+// 宽松度：admin < self < peer < dept < all
 const (
 	VerifyModeFollow = ""      // 表单级：跟随全局
 	VerifyModeAdmin  = "admin" // 仅后台管理员核销
 	VerifyModeSelf   = "self"  // 提交人本人可核销（后台也可）
 	VerifyModePeer   = "peer"  // 本人 + 同部门同事可核销（后台也可）
+	VerifyModeDept   = "dept"  // 本人 + 本部门及下级可核销（部门/区域负责人）
+	VerifyModeAll    = "all"   // 该表单全部记录可核销（仍受查看数据权限范围约束）
 )
 
 // IsValidVerifyMode 是否为合法核销模式。
 func IsValidVerifyMode(m string) bool {
 	switch m {
-	case VerifyModeAdmin, VerifyModeSelf, VerifyModePeer:
+	case VerifyModeAdmin, VerifyModeSelf, VerifyModePeer, VerifyModeDept, VerifyModeAll:
 		return true
 	}
 	return false
@@ -80,7 +83,7 @@ type Form struct {
 	// ---- 开关与规则 ----
 	Status           int8  `gorm:"not null;default:1;index" json:"status"` // 1 启用 0 停用
 	NeedVerify       bool  `gorm:"not null;default:false" json:"needVerify"`
-	VerifyMode       string `gorm:"size:16;not null;default:''" json:"verifyMode"` // 空=跟随全局；admin|self|peer
+	VerifyMode       string `gorm:"size:16;not null;default:''" json:"verifyMode"` // 空=跟随全局；admin|self|peer|dept|all
 	AllowMultiple    bool  `gorm:"not null;default:true" json:"allowMultiple"`
 	MaxSubmitPerUser int   `gorm:"not null;default:0" json:"maxSubmitPerUser"`
 	AllowSelfView    bool  `gorm:"not null;default:true" json:"allowSelfView"`

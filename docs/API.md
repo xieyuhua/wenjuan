@@ -59,11 +59,12 @@
   "passwordLogin": true,
   "register": false,
   "verifyMode": "peer",
+  "verifyRoles": ["super_admin", "admin", "manager"],
   "appearance": { "themeColor": "#2f6fed", "logoUrl": "", "notice": "" }
 }
 ```
 
-`verifyMode`：全局核销权限，`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同事（同部门，含上级）。前端据此决定是否在员工端展示「核销台」与核销按钮。
+`verifyMode`：全局核销档位，`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同部门同事 / `dept` 本部门及下级 / `all` 该表单全部。`verifyRoles`：可核销他人记录的角色名单（只影响 `dept` / `all` 两档）。前端据此决定是否在员工端展示「核销台」、核销按钮以及档位提示文案。
 
 ### 1.2 账号密码登录（公开）
 
@@ -286,20 +287,34 @@
 | 场景 | 结果 |
 | --- | --- |
 | `switch.verify` 关闭 / 非核销类表单 / 已核销 / 已驳回 / 已作废 | 拒绝 |
+| 记录不在自己的数据范围内（`ScopeDeptPath`） | 拒绝：超出你可查看的数据范围，不能核销 |
 | 后台账号（`manager` 及以上） | 数据范围内可核销 |
 | 本人记录，生效模式 `admin` | 拒绝：该表单仅后台可核销 |
-| 本人记录，生效模式 `self` / `peer` | 允许 |
-| 他人记录，生效模式 `self` | 拒绝：该表单仅提交人本人或后台可核销 |
-| 他人记录，生效模式 `peer` | 同部门（含上级部门）可核销，否则拒绝 |
+| 本人记录，生效模式 `self` / `peer` / `dept` / `all` | 允许 |
+| 他人记录，生效模式 `self` | 拒绝：该表单仅提交人本人可核销 |
+| 他人记录，生效模式 `peer` | 同部门可核销，否则拒绝：仅同部门同事可代为核销 |
+| 他人记录，生效模式 `dept` / `all`，角色在名单内 | 同部门及下级可核销 |
+| 他人记录，生效模式 `dept` / `all`，角色不在名单内 | 拒绝：当前角色不在可核销他人记录的角色名单内 |
 
-生效模式 = **角色档**（全局 `switch.verify_mode`）与**表单档**（`Form.verifyMode`）双重开关，取更严格的一档：
+生效模式 = **角色档**（全局 `switch.verify_mode`）与**表单档**（`Form.verifyMode`）双重开关，取更严格的一档（宽松度 `admin` < `self` < `peer` < `dept` < `all`）：
 
 | 全局 `switch.verify_mode` | 表单 `verifyMode` | 生效模式 |
 | --- | --- | --- |
-| `peer` | 空（跟随） | `peer` |
+| `all` | 空（跟随） | `all` |
+| `all` | `peer` | `peer`（表单收紧） |
+| `admin` | `all` | `admin`（表单不能放宽角色档） |
 | `peer` | `admin` | `admin`（表单收紧） |
-| `admin` | `peer` | `admin`（表单不能放宽角色档） |
 | `self` | `self` | `self` |
+
+五档语义：
+
+| 生效模式 | 含义 |
+| --- | --- |
+| `admin` | 仅后台账号可核销 |
+| `self` | 提交人本人可核销 |
+| `peer` | 本人 + 同部门（含上级部门）同事 |
+| `dept` | 本人 + 本部门及下级人员；需角色在 `switch.verify_roles` 名单内 |
+| `all` | 该表单全部**可见**记录（仍受各自数据范围约束）；需角色在名单内 |
 
 即两者都允许才可以核销；非法值回落 `admin`。
 
@@ -478,9 +493,10 @@ Excel 结构：
 | `verify` | 核销功能总开关 |
 | `register` | 自助注册 |
 | `org_sync` | 企微组织同步 |
-| `verify_mode` | 核销权限（字符串，非布尔）：`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同部门同事 |
+| `verify_mode` | 核销档位（字符串，非布尔）：`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同部门同事 / `dept` 本部门及下级 / `all` 该表单全部 |
+| `verify_roles` | 可核销他人记录的角色名单（逗号分隔，默认 `super_admin,admin,manager`），只影响 `dept` / `all` 两档 |
 
-`GET/PUT /admin/settings` 响应额外返回 `verifyMode`（当前生效的全局核销权限），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局）。表单档与角色档同时生效、只能更严格，两者都允许才能核销。
+`GET/PUT /admin/settings` 与 `GET /public/config` 响应额外返回 `verifyMode`（当前生效的全局核销档位）与 `verifyRoles`（角色名单数组），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局，取值同样为 `admin|self|peer|dept|all`）。表单档与角色档同时生效、只能更严格，两者都允许才能核销；后台账号（`manager` 及以上）在自己数据范围内不受角色名单限制。
 
 装修配置（`PUT /admin/settings/appearance`）：
 

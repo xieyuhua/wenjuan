@@ -26,7 +26,7 @@
       <template #header>
         <div class="head">
           <b>核销权限</b>
-          <span class="text-light">按角色档控制的核销权限；表单里还能再收紧（两者同时生效）</span>
+          <span class="text-light">角色档管「谁能在多大范围核销」；表单里还能再收紧（两者同时生效，取更严格的一档）</span>
         </div>
       </template>
       <el-radio-group
@@ -36,8 +36,28 @@
       >
         <el-radio-button value="admin">仅后台核销</el-radio-button>
         <el-radio-button value="self">本人可核销</el-radio-button>
-        <el-radio-button value="peer">本人 / 同事可核销</el-radio-button>
+        <el-radio-button value="peer">本人 / 同部门同事</el-radio-button>
+        <el-radio-button value="dept">本部门及下级</el-radio-button>
+        <el-radio-button value="all">该表单全部</el-radio-button>
       </el-radio-group>
+      <div class="role-row">
+        <div class="role-label">
+          可核销他人记录的角色
+          <span class="text-light">不在名单内的角色只能核销自己提交的记录</span>
+        </div>
+        <el-select
+          :model-value="app.verifyRoles"
+          multiple
+          collapse-tags
+          collapse-tags-tooltip
+          :disabled="savingRoles"
+          style="width: 320px"
+          placeholder="选择角色"
+          @change="saveVerifyRoles"
+        >
+          <el-option v-for="r in roleOptions" :key="r.value" :label="r.label" :value="r.value" />
+        </el-select>
+      </div>
       <div class="mode-tip">{{ modeTip }}</div>
     </el-card>
 
@@ -89,12 +109,21 @@ const callbackUrl = `${location.origin}/api/auth/wecom/callback`
 const MODE_TIPS: Record<string, string> = {
   admin: '仅后台账号可在「提交记录」里核销，员工端不显示核销入口。',
   self: '员工可在「核销台」或记录详情里核销本人提交的记录。',
-  peer: '员工除本人记录外，还可核销同部门同事提交的记录。'
+  peer: '员工除本人记录外，还可核销同部门同事提交的记录。',
+  dept: '名单内的角色可核销本部门及下级部门人员提交的全部核销类记录（仍受各自数据范围限制）。',
+  all: '名单内的角色可核销该表单下全部可见记录（部门管理员仍只在本部门范围内）。'
 }
 const modeTip = computed(() => {
   const base = MODE_TIPS[app.verifyMode] || MODE_TIPS.admin
-  return base + '表单里配置的核销权限只能在此基础上更严格，两者同时满足才能核销。'
+  return `${base}表单里配置的核销档位只能在此基础上更严格，两者同时满足才能核销；后台账号在自己数据范围内始终可核销。`
 })
+
+const roleOptions = [
+  { value: 'super_admin', label: '超级管理员' },
+  { value: 'admin', label: '管理员' },
+  { value: 'manager', label: '部门管理员' },
+  { value: 'user', label: '普通员工' }
+]
 
 async function saveVerifyMode(v: any) {
   const value = String(v || 'admin')
@@ -104,9 +133,25 @@ async function saveVerifyMode(v: any) {
       { key: 'switch.verify_mode', value }
     ])
     app.verifyMode = (res?.verifyMode || value) as VerifyMode
+    if (Array.isArray(res?.verifyRoles)) app.verifyRoles = res.verifyRoles
     ElMessage.success('核销权限已更新')
   } finally {
     savingMode.value = false
+  }
+}
+
+const savingRoles = ref(false)
+async function saveVerifyRoles(v: string[]) {
+  const roles = Array.isArray(v) ? v : []
+  savingRoles.value = true
+  try {
+    const res: any = await adminApi.updateSettings('switch', [
+      { key: 'switch.verify_roles', value: roles.join(',') }
+    ])
+    if (Array.isArray(res?.verifyRoles)) app.verifyRoles = res.verifyRoles
+    ElMessage.success('可核销角色已更新')
+  } finally {
+    savingRoles.value = false
   }
 }
 
@@ -150,6 +195,7 @@ onMounted(async () => {
     const res = await adminApi.settings()
     app.switches = { ...app.switches, ...(res.switches || {}) }
     if (res.verifyMode) app.verifyMode = res.verifyMode as VerifyMode
+    if (Array.isArray(res.verifyRoles)) app.verifyRoles = res.verifyRoles
     const basic = (res.settings || []).find((x: any) => x.key === 'basic.company_name')
     if (basic) companyName.value = basic.value
   } catch {
@@ -198,6 +244,30 @@ onMounted(async () => {
   color: var(--text-light);
   margin-top: 3px;
   line-height: 1.5;
+}
+
+.role-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #eef1f6;
+  border-radius: 10px;
+}
+
+.role-label {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.role-label .text-light {
+  font-weight: 400;
+  font-size: 11px;
 }
 
 .mode-tip {

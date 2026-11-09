@@ -246,8 +246,8 @@ export interface Appearance {
   homeSubtitle: string
 }
 
-/** 核销权限模式：admin 仅后台 / self 本人 / peer 本人+同部门同事 */
-export type VerifyMode = 'admin' | 'self' | 'peer'
+/** 核销档位：admin 仅后台 / self 本人 / peer 本人+同部门 / dept 本部门及下级 / all 全部可见范围 */
+export type VerifyMode = 'admin' | 'self' | 'peer' | 'dept' | 'all'
 
 /** 核销台可选表单 */
 export interface VerifyFormOption {

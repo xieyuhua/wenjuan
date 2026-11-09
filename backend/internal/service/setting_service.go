@@ -27,7 +27,8 @@ const (
 	SwitchSelfView      = "switch.self_view"      // 我的提交记录
 	SwitchExport        = "switch.export"         // 导出功能
 	SwitchVerify        = "switch.verify"         // 核销功能
-	SwitchVerifyMode    = "switch.verify_mode"    // 核销权限模式：admin 仅后台 / self 本人 / peer 本人+同事
+	SwitchVerifyMode    = "switch.verify_mode"    // 核销档位（角色档）：admin 仅后台 / self 本人 / peer 本人+同事 / dept 本部门及下级 / all 全部可见范围
+	SwitchVerifyRoles   = "switch.verify_roles"   // 可核销他人记录的角色名单（逗号分隔），决定谁能「全部核销」
 	SwitchRegister      = "switch.register"       // 员工自主注册
 	SwitchOrgSync       = "switch.org_sync"       // 企业微信通讯录同步
 )
@@ -110,7 +111,8 @@ func (s *SettingService) Switches() map[string]bool {
 	}
 }
 
-// VerifyMode 全局核销权限模式：admin 仅后台 / self 本人可核销 / peer 本人+同部门同事。
+// VerifyMode 全局核销档位（角色档）：admin 仅后台 / self 本人 / peer 本人+同部门同事 /
+// dept 本部门及下级 / all 全部可见范围。表单档只能在此基础上更严格。
 func (s *SettingService) VerifyMode() string {
 	v := strings.ToLower(strings.TrimSpace(s.Get(SwitchVerifyMode)))
 	if model.IsValidVerifyMode(v) {
@@ -118,6 +120,46 @@ func (s *SettingService) VerifyMode() string {
 	}
 	return model.VerifyModeAdmin
 }
+
+// VerifyRoles 允许核销「他人提交记录」的角色名单（默认除普通员工外都可）。
+// 名单外的角色最多只能核销自己提交的记录，其它档位对它无效。
+func (s *SettingService) VerifyRoles() []string {
+	raw := strings.TrimSpace(s.Get(SwitchVerifyRoles))
+	if raw == "" {
+		raw = DefaultVerifyRoles
+	}
+	out := make([]string, 0, 4)
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		role := strings.ToLower(strings.TrimSpace(part))
+		if role == "" || seen[role] || !model.IsValidRole(role) {
+			continue
+		}
+		seen[role] = true
+		out = append(out, role)
+	}
+	if len(out) == 0 {
+		return strings.Split(DefaultVerifyRoles, ",")
+	}
+	return out
+}
+
+// RoleCanVerifyOthers 当前角色是否可核销他人提交的记录（对他人记录做角色维度判断）。
+func (s *SettingService) RoleCanVerifyOthers(role string) bool {
+	role = strings.ToLower(strings.TrimSpace(role))
+	for _, r := range s.VerifyRoles() {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+// VerifyRolesText 角色名单的展示文本（逗号分隔）。
+func (s *SettingService) VerifyRolesText() string { return strings.Join(s.VerifyRoles(), ",") }
+
+// DefaultVerifyRoles 默认允许核销他人记录的角色。
+const DefaultVerifyRoles = "super_admin,admin,manager"
 
 // Appearance 返回装修配置。
 func (s *SettingService) Appearance() dto.Appearance {
@@ -186,7 +228,8 @@ func defaults() []model.Setting {
 		{Group: GroupSwitch, Key: SwitchSelfView, Value: boolT, ValueType: "bool", Remark: "允许查看本人提交记录"},
 		{Group: GroupSwitch, Key: SwitchExport, Value: boolT, ValueType: "bool", Remark: "允许导出提交数据"},
 		{Group: GroupSwitch, Key: SwitchVerify, Value: boolT, ValueType: "bool", Remark: "启用核销"},
-		{Group: GroupSwitch, Key: SwitchVerifyMode, Value: model.VerifyModeAdmin, ValueType: "string", Remark: "核销权限：admin 仅后台 / self 本人 / peer 本人+同事"},
+		{Group: GroupSwitch, Key: SwitchVerifyMode, Value: model.VerifyModeAdmin, ValueType: "string", Remark: "核销档位：admin 仅后台 / self 本人 / peer 本人+同事 / dept 本部门及下级 / all 全部可见范围"},
+		{Group: GroupSwitch, Key: SwitchVerifyRoles, Value: DefaultVerifyRoles, ValueType: "string", Remark: "可核销他人记录的角色名单（逗号分隔），决定谁能全量核销"},
 		{Group: GroupSwitch, Key: SwitchRegister, Value: boolF, ValueType: "bool", Remark: "员工自主注册"},
 		{Group: GroupSwitch, Key: SwitchOrgSync, Value: boolT, ValueType: "bool", Remark: "企业微信通讯录同步"},
 

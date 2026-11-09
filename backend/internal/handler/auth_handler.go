@@ -136,6 +136,7 @@ func (h *AuthHandler) PublicConfig(c *gin.Context) {
 		"companyName":   h.svc.Setting.GetOr("basic.company_name", "示例企业有限公司"),
 		"siteName":      appearance.SiteName,
 		"verifyMode":    h.svc.Setting.VerifyMode(),
+		"verifyRoles":   h.svc.Setting.VerifyRoles(),
 		"mockLogin":     h.svc.WeCom.Mock(),
 		"wecomEnabled":  h.svc.WeCom.Enabled(),
 		"env":           h.cfg.App.Env,

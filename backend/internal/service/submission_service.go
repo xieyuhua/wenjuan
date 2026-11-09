@@ -241,10 +241,10 @@ func (s *SubmissionService) canView(sub *model.FormSubmission, emp *model.Employ
 		}
 		return true
 	}
-	// 同部门同事：核销类表单开启「本人+同事」核销时可见（便于代核销）
+	// 同部门同事：核销类表单允许「本人 + 同事」及以上档位核销时可见（便于代核销）
 	if sub.FormType == model.FormTypeVerify {
 		if form, err := s.repos.Form.FindByID(sub.FormID); err == nil {
-			if s.EffectiveVerifyMode(form) == model.VerifyModePeer && sameDeptPath(emp.DeptPath, sub.DeptPath) {
+			if verifyModeRank(s.EffectiveVerifyMode(form)) >= verifyModeRank(model.VerifyModePeer) && sameDeptPath(emp.DeptPath, sub.DeptPath) {
 				return true
 			}
 		}
@@ -286,9 +286,13 @@ func (s *SubmissionService) Verify(emp *model.Employee, id uint64, remark string
 // ---------- 核销权限：角色档（系统设置）+ 表单档 双重开关 ----------
 
 // EffectiveVerifyMode 生效的核销模式：角色档与表单档同时生效，取更严格的一档。
-// verifyModeRank 越大越宽松：admin（仅后台核销）< self（本人）< peer（本人+同部门同事）。
+// verifyModeRank 越大越宽松：admin（仅后台）< self（本人）< peer（本人+同部门）< dept（本部门及下级）< all（全部可见范围）。
 func verifyModeRank(mode string) int {
 	switch mode {
+	case model.VerifyModeAll:
+		return 5
+	case model.VerifyModeDept:
+		return 4
 	case model.VerifyModePeer:
 		return 3
 	case model.VerifyModeSelf:
@@ -311,6 +315,7 @@ func (s *SubmissionService) EffectiveVerifyMode(form *model.Form) string {
 }
 
 // CanVerify 判定当前用户能否核销该记录，第二返回值为不可核销原因。
+// 三重判断：① 核销档位（角色档 + 表单档取更严格者）② 可核销他人的角色名单 ③ 查看数据权限范围。
 func (s *SubmissionService) CanVerify(emp *model.Employee, sub *model.FormSubmission) (bool, string) {
 	if emp == nil || sub == nil {
 		return false, "未登录"
@@ -334,28 +339,46 @@ func (s *SubmissionService) CanVerify(emp *model.Employee, sub *model.FormSubmis
 	if form, err := s.repos.Form.FindByID(sub.FormID); err == nil {
 		mode = s.EffectiveVerifyMode(form)
 	}
-	// 后台管理员（含部门管理员）：可核销，但受部门数据范围约束
-	if emp.IsAdminLike() {
-		if scope := s.org.ScopeDeptPath(emp); scope != "" && !strings.HasPrefix(sub.DeptPath, scope) {
-			return false, "无权核销其他部门的记录"
-		}
-		return true, ""
-	}
-	// 提交人本人
+
+	// ③ 查看数据权限：核销不能超出本人可见的数据范围（超管/管理员为全公司，部门管理员为本部门及下级）
+	scope := s.org.ScopeDeptPath(emp)
+	inScope := scope == "" || strings.HasPrefix(strings.TrimSpace(sub.DeptPath), scope)
+
+	// ① 提交人本人：只要档位不是「仅后台」且记录在可见范围内即可核销
 	if sub.EmployeeID == emp.ID {
-		if mode == model.VerifyModeAdmin {
+		if mode == model.VerifyModeAdmin && !emp.IsAdminLike() {
 			return false, "该表单仅后台可核销"
 		}
 		return true, ""
 	}
-	// 同部门同事
-	if mode != model.VerifyModePeer {
-		return false, "该表单仅提交人本人或后台可核销"
+
+	// 以下是「他人提交的记录」
+	if !inScope {
+		return false, "超出你可查看的数据范围，不能核销"
 	}
-	if !sameDeptPath(emp.DeptPath, sub.DeptPath) {
-		return false, "仅同部门同事可代为核销"
+	// ② 角色维度：后台账号（超管/管理员/部门管理员）在数据范围内始终可核销全部可见记录
+	if emp.IsAdminLike() {
+		return true, ""
 	}
-	return true, ""
+	switch mode {
+	case model.VerifyModeAdmin:
+		return false, "该表单仅后台可核销"
+	case model.VerifyModeSelf:
+		return false, "该表单仅提交人本人可核销"
+	case model.VerifyModePeer:
+		if !sameDeptPath(emp.DeptPath, sub.DeptPath) {
+			return false, "仅同部门同事可代为核销"
+		}
+		return true, ""
+	default: // dept / all：只有名单内角色能扩大核销范围
+		if !s.setting.RoleCanVerifyOthers(emp.Role) {
+			return false, "当前角色不在可核销他人记录的角色名单内"
+		}
+		if !sameDeptPath(emp.DeptPath, sub.DeptPath) {
+			return false, "仅本部门及下级人员可核销"
+		}
+		return true, ""
+	}
 }
 
 // enrichVerify 给记录补上「当前登录人能否核销」的运行时信息。
@@ -437,9 +460,16 @@ func (s *SubmissionService) VerifyDesk(emp *model.Employee, q dto.VerifyDeskQuer
 	if f.VerifyStatus == model.VerifyStatusPending {
 		f.Status = model.SubmissionStatusSubmitted
 	}
-	// 数据范围：管理员按部门范围；普通员工只能看到本部门（本人+同事）的记录
+	// 数据范围：管理员按部门范围；普通员工默认看本部门（本人+同事），
+	// 但如果指定了表单且该表单档位只允许「本人 / 仅后台」核销，则只能看到自己的记录
 	if !emp.IsAdminLike() {
-		if path := strings.TrimSpace(emp.DeptPath); path != "" {
+		limited := false
+		if q.FormID > 0 {
+			if form, err := s.repos.Form.FindByID(q.FormID); err == nil {
+				limited = verifyModeRank(s.EffectiveVerifyMode(form)) < verifyModeRank(model.VerifyModePeer)
+			}
+		}
+		if path := strings.TrimSpace(emp.DeptPath); path != "" && !limited {
 			f.DeptPath = path
 		} else {
 			f.EmployeeID = emp.ID

@@ -13,6 +13,15 @@ const (
 	RoleUser       = "user"        // 普通员工
 )
 
+// IsValidRole 是否为合法角色编码。
+func IsValidRole(role string) bool {
+	switch role {
+	case RoleSuperAdmin, RoleAdmin, RoleManager, RoleUser:
+		return true
+	}
+	return false
+}
+
 // 状态
 const (
 	StatusDisabled int8 = 0

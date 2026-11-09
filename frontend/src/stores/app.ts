@@ -40,8 +40,10 @@ export const useAppStore = defineStore('app', {
     mockLoginUsers: [] as any[],
     appearance: { ...defaultAppearance },
     switches: { ...defaultSwitches },
-    /** 全局核销权限：admin 仅后台 / self 本人 / peer 本人+同部门同事 */
-    verifyMode: 'admin' as VerifyMode
+    /** 全局核销档位：admin 仅后台 / self 本人 / peer 本人+同部门 / dept 本部门及下级 / all 全部可见范围 */
+    verifyMode: 'admin' as VerifyMode,
+    /** 可核销他人记录的角色名单（决定谁能全量核销） */
+    verifyRoles: ['super_admin', 'admin', 'manager'] as string[]
   }),
   actions: {
     async loadConfig(force = false) {
@@ -57,6 +59,7 @@ export const useAppStore = defineStore('app', {
         this.appearance = { ...defaultAppearance, ...(cfg.appearance || {}) }
         this.switches = { ...defaultSwitches, ...(cfg.switches || {}) }
         this.verifyMode = (cfg.verifyMode || 'admin') as VerifyMode
+        if (Array.isArray(cfg.verifyRoles)) this.verifyRoles = cfg.verifyRoles
         this.applyTheme()
         this.loaded = true
         if (document.title !== this.appearance.siteName) document.title = this.appearance.siteName

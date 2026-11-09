@@ -110,6 +110,8 @@
                   <el-option label="仅后台可核销" value="admin" />
                   <el-option label="本人可核销" value="self" />
                   <el-option label="本人 / 同部门同事可核销" value="peer" />
+                  <el-option label="本部门及下级可核销" value="dept" />
+                  <el-option label="该表单全部可核销" value="all" />
                 </el-select>
                 <div class="s-desc" style="margin-top: 6px">
                   与系统设置同时生效，只能更严格

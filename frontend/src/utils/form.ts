@@ -113,11 +113,21 @@ export const VERIFY_STATUS_MAP: Record<string, { text: string; cls: string }> = 
   rejected: { text: '已驳回', cls: 'chip-danger' }
 }
 
-/** 核销权限模式文案 */
+/** 核销档位文案（宽松度：admin < self < peer < dept < all） */
 export const VERIFY_MODE_MAP: Record<string, string> = {
   admin: '仅后台核销',
   self: '本人可核销',
-  peer: '本人 / 同事可核销'
+  peer: '本人 / 同事可核销',
+  dept: '本人 / 本部门及下级可核销',
+  all: '该表单全部可核销'
+}
+
+/** 角色文案 */
+export const ROLE_MAP: Record<string, string> = {
+  super_admin: '超级管理员',
+  admin: '管理员',
+  manager: '部门管理员',
+  user: '普通员工'
 }
 
 export const SUBMISSION_STATUS_MAP: Record<string, { text: string; cls: string }> = {

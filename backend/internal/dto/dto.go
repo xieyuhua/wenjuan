@@ -70,7 +70,7 @@ type FormUpsertReq struct {
 	Fields           []model.FormField `json:"fields"`
 	Status           *int8             `json:"status"`
 	NeedVerify       *bool             `json:"needVerify"`
-	VerifyMode       string            `json:"verifyMode" binding:"omitempty,oneof=admin self peer"`
+	VerifyMode       string            `json:"verifyMode" binding:"omitempty,oneof=admin self peer dept all"`
 	AllowMultiple    *bool             `json:"allowMultiple"`
 	MaxSubmitPerUser *int              `json:"maxSubmitPerUser"`
 	AllowSelfView    *bool             `json:"allowSelfView"`

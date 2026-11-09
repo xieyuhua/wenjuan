@@ -26,10 +26,11 @@ func (h *SettingHandler) All(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{
-		"settings":   list,
-		"switches":   h.svc.Setting.Switches(),
-		"verifyMode": h.svc.Setting.VerifyMode(),
-		"appearance": h.svc.Setting.Appearance(),
+		"settings":    list,
+		"switches":    h.svc.Setting.Switches(),
+		"verifyMode":  h.svc.Setting.VerifyMode(),
+		"verifyRoles": h.svc.Setting.VerifyRoles(),
+		"appearance":  h.svc.Setting.Appearance(),
 	})
 }
 
@@ -49,9 +50,10 @@ func (h *SettingHandler) Update(c *gin.Context) {
 		return
 	}
 	response.OKMsg(c, "设置已保存", gin.H{
-		"switches":   h.svc.Setting.Switches(),
-		"verifyMode": h.svc.Setting.VerifyMode(),
-		"appearance": h.svc.Setting.Appearance(),
+		"switches":    h.svc.Setting.Switches(),
+		"verifyMode":  h.svc.Setting.VerifyMode(),
+		"verifyRoles": h.svc.Setting.VerifyRoles(),
+		"appearance":  h.svc.Setting.Appearance(),
 	})
 }
 
