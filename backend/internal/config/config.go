@@ -1,4 +1,4 @@
-﻿package config
+package config
 
 import (
 	"fmt"
@@ -193,7 +193,22 @@ func (c *Config) normalize() error {
 	if err := os.MkdirAll(c.App.UploadDir, 0o755); err != nil {
 		return fmt.Errorf("创建上传目录失败: %w", err)
 	}
+	// 前端使用 hash 路由：WEB_URL 没写 # 时自动补 /#，否则企微授权回跳会落到 /auth/callback 这类不存在的前端路径
+	c.App.WebURL = normalizeWebURL(c.App.WebURL)
 	return nil
+}
+
+// normalizeWebURL 归一化前端访问地址（hash 路由），返回形如 http://host/# 的前缀。
+func normalizeWebURL(u string) string {
+	u = strings.TrimSpace(u)
+	if u == "" {
+		return "http://localhost:5173/#"
+	}
+	u = strings.TrimRight(u, "/")
+	if i := strings.Index(u, "#"); i >= 0 {
+		return strings.TrimRight(u[:i], "/") + "/#"
+	}
+	return u + "/#"
 }
 
 // IsProd 是否生产环境。

@@ -6,7 +6,17 @@
     <meta name="format-detection" content="telephone=no" />
     <meta name="theme-color" content="#1677ff" />
     <title>企业内部表单中心</title>
-    <script type="module" crossorigin src="/assets/index-Bfsb3IJH.js"></script>
+    <script>
+      // 前端用 hash 路由。若被以路径形式访问（例如企微回跳到 /auth/callback?token=… 没带 #），
+      // 在应用启动前把路径原样搬到 hash 上，避免 token 丢失、页面停在登录页。
+      (function () {
+        var p = location.pathname
+        if (!location.hash && p !== '/' && p.indexOf('/assets/') !== 0) {
+          location.replace(location.origin + '/#' + p + location.search)
+        }
+      })()
+    </script>
+    <script type="module" crossorigin src="/assets/index-JvqtgwP9.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-DdVt-BA4.css">
   </head>
   <body>

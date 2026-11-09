@@ -10,7 +10,7 @@ app:
   base_path: /api
   upload_dir: ./data/uploads            # 环境变量 UPLOAD_DIR
   # 前端访问地址，企业微信 OAuth 回调后跳转到这里
-  web_url: http://localhost:5173        # 环境变量 WEB_URL
+  web_url: http://localhost:5173        # 环境变量 WEB_URL；前端访问地址，hash 路由，不写 # 会自动补成 /#
 
 database:
   # --------- 开发环境（默认） ---------

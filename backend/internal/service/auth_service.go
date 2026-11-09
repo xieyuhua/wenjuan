@@ -126,25 +126,24 @@ func (s *AuthService) upsertWeComEmployee(u *WeComUser) (*model.Employee, error)
 		return e, nil
 	}
 
-	// 兼容：以 userId 作为用户名预置的账号 / 手机号匹配
-	if e, err := s.repos.Employee.FindByUsername(u.UserID); err == nil {
-		wecomID := u.UserID
-		_ = s.repos.Employee.Updates(e.ID, map[string]interface{}{"wecom_user_id": wecomID})
-		e.WeComUserID = &wecomID
-		return e, nil
+	// 企业微信的 UserID 即工号：先按工号匹配，再按用户名（userId / wx_userId 两种写法）、手机号兜底
+	if e := s.findByEmployeeNo(u.UserID); e != nil {
+		return s.bindWeCom(e, u), nil
+	}
+	for _, uname := range []string{u.UserID, "wx_" + u.UserID} {
+		if e, err := s.repos.Employee.FindByUsername(uname); err == nil {
+			return s.bindWeCom(e, u), nil
+		}
 	}
 	if u.Mobile != "" {
 		if list, _, err := s.repos.Employee.List(repository.EmployeeFilter{
 			Keyword: u.Mobile, Page: 1, PageSize: 1,
 		}); err == nil && len(list) > 0 {
-			wecomID := u.UserID
-			_ = s.repos.Employee.Updates(list[0].ID, map[string]interface{}{"wecom_user_id": wecomID})
-			list[0].WeComUserID = &wecomID
-			return &list[0], nil
+			return s.bindWeCom(&list[0], u), nil
 		}
 	}
 
-	// 自动开户
+	// 自动开户：UserID 即工号，用户名与工号都用它
 	deptID := uint64(0)
 	if len(u.DeptIDs) > 0 {
 		if depts, err := s.repos.Dept.FindByWeComIDs([]int64{u.DeptIDs[0]}); err == nil && len(depts) > 0 {
@@ -153,7 +152,8 @@ func (s *AuthService) upsertWeComEmployee(u *WeComUser) (*model.Employee, error)
 	}
 	wecomID := u.UserID
 	e := &model.Employee{
-		Username:    "wx_" + u.UserID,
+		Username:    s.uniqueUsername(u.UserID, "wx_"+u.UserID),
+		EmployeeNo:  u.UserID,
 		Name:        firstNonEmpty(u.Name, u.UserID),
 		Mobile:      u.Mobile,
 		Email:       u.Email,
@@ -174,9 +174,87 @@ func (s *AuthService) upsertWeComEmployee(u *WeComUser) (*model.Employee, error)
 		}
 	}
 	if err := s.repos.Employee.Create(e); err != nil {
-		return nil, apperr.Internal("创建本地账号失败: %v", err)
+		// 并发首次登录 / 编码冲突兜底：再查一次并复用已有账号，避免用户看到 1062
+		if reused := s.reuseExistingWeComUser(u, wecomID); reused != nil {
+			return reused, nil
+		}
+		return nil, apperr.Internal("创建本地账号失败（工号 %s 可能已被占用）：%v", e.Username, err)
 	}
 	return e, nil
+}
+
+// uniqueUsername 依次尝试候选登录名（工号优先，其次 wx_工号），返回第一个没被占用的；
+// 都被占用时追加 _2、_3 …
+func (s *AuthService) uniqueUsername(candidates ...string) string {
+	for _, base := range candidates {
+		base = strings.TrimSpace(base)
+		if base == "" {
+			continue
+		}
+		if _, err := s.repos.Employee.FindByUsername(base); err != nil {
+			return base
+		}
+		for i := 2; i <= 50; i++ {
+			cand := fmt.Sprintf("%s_%d", base, i)
+			if _, err := s.repos.Employee.FindByUsername(cand); err != nil {
+				return cand
+			}
+		}
+	}
+	return fmt.Sprintf("wx_%d", time.Now().UnixNano())
+}
+
+// findByEmployeeNo 按工号找员工（企业微信 UserID 即工号）。
+func (s *AuthService) findByEmployeeNo(no string) *model.Employee {
+	no = strings.TrimSpace(no)
+	if no == "" {
+		return nil
+	}
+	if e, err := s.repos.Employee.FindByEmployeeNo(no); err == nil {
+		return e
+	}
+	return nil
+}
+
+// bindWeCom 把企业微信身份绑定到已有员工上（顺带补齐工号、姓名、手机号、头像）。
+func (s *AuthService) bindWeCom(e *model.Employee, u *WeComUser) *model.Employee {
+	wecomID := u.UserID
+	updates := map[string]interface{}{"wecom_user_id": wecomID}
+	if strings.TrimSpace(e.EmployeeNo) == "" {
+		updates["employee_no"] = u.UserID
+		e.EmployeeNo = u.UserID
+	}
+	if u.Mobile != "" && e.Mobile == "" {
+		updates["mobile"] = u.Mobile
+		e.Mobile = u.Mobile
+	}
+	if u.Name != "" && e.Name == "" {
+		updates["name"] = u.Name
+		e.Name = u.Name
+	}
+	if u.Avatar != "" && e.Avatar == "" {
+		updates["avatar"] = u.Avatar
+		e.Avatar = u.Avatar
+	}
+	_ = s.repos.Employee.Updates(e.ID, updates)
+	e.WeComUserID = &wecomID
+	return e
+}
+
+// reuseExistingWeComUser 创建失败后按企业微信 ID / 工号 / 用户名再找一次，命中则直接复用。
+func (s *AuthService) reuseExistingWeComUser(u *WeComUser, wecomID string) *model.Employee {
+	if e, err := s.repos.Employee.FindByWeComUserID(wecomID); err == nil {
+		return e
+	}
+	if e := s.findByEmployeeNo(wecomID); e != nil {
+		return s.bindWeCom(e, u)
+	}
+	for _, uname := range []string{u.UserID, "wx_" + u.UserID} {
+		if e, err := s.repos.Employee.FindByUsername(uname); err == nil {
+			return s.bindWeCom(e, u)
+		}
+	}
+	return nil
 }
 
 func (s *AuthService) issueToken(e *model.Employee) (*dto.LoginResp, error) {

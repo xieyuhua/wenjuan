@@ -605,8 +605,18 @@ func (s *OrgService) upsertWeComUser(u WeComUser, deptID uint64) (bool, error) {
 		return false, s.repos.Employee.Save(exist)
 	}
 	wecomID := u.UserID
+	// 企业微信 UserID 即工号：先按工号匹配，再按用户名（wx_工号 / 工号）匹配，命中即绑定复用
+	if exist, err := s.repos.Employee.FindByEmployeeNo(u.UserID); err == nil {
+		return false, s.applyWeComUser(exist, u, wecomID, deptID)
+	}
+	for _, uname := range []string{"wx_" + u.UserID, u.UserID} {
+		if exist, err := s.repos.Employee.FindByUsername(uname); err == nil {
+			return false, s.applyWeComUser(exist, u, wecomID, deptID)
+		}
+	}
 	e := &model.Employee{
-		Username:    "wx_" + u.UserID,
+		Username:    u.UserID,
+		EmployeeNo:  u.UserID,
 		Name:        u.Name,
 		Mobile:      u.Mobile,
 		Email:       u.Email,
@@ -618,7 +628,43 @@ func (s *OrgService) upsertWeComUser(u WeComUser, deptID uint64) (bool, error) {
 		DeptID:      deptID,
 	}
 	s.fillDeptSnapshot(e)
-	return true, s.repos.Employee.Create(e)
+	if err := s.repos.Employee.Create(e); err != nil {
+		// 并发同步兜底：再按企业微信 ID / 工号查一次，命中则视为已存在
+		if _, ferr := s.repos.Employee.FindByWeComUserID(wecomID); ferr == nil {
+			return false, nil
+		}
+		if _, ferr := s.repos.Employee.FindByEmployeeNo(wecomID); ferr == nil {
+			return false, nil
+		}
+		return true, err
+	}
+	return true, nil
+}
+
+// applyWeComUser 把企业微信身份绑定到已有员工并同步字段。
+func (s *OrgService) applyWeComUser(exist *model.Employee, u WeComUser, wecomID string, deptID uint64) error {
+	_ = s.repos.Employee.Updates(exist.ID, map[string]interface{}{"wecom_user_id": wecomID})
+	exist.WeComUserID = &wecomID
+	if strings.TrimSpace(exist.EmployeeNo) == "" {
+		exist.EmployeeNo = wecomID
+	}
+	if u.Name != "" {
+		exist.Name = u.Name
+	}
+	if u.Mobile != "" {
+		exist.Mobile = u.Mobile
+	}
+	if u.Avatar != "" {
+		exist.Avatar = u.Avatar
+	}
+	if u.Position != "" {
+		exist.Position = u.Position
+	}
+	if deptID > 0 {
+		exist.DeptID = deptID
+		s.fillDeptSnapshot(exist)
+	}
+	return s.repos.Employee.Save(exist)
 }
 
 func parsePathIDs(path string) []uint64 {

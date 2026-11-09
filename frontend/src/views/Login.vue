@@ -9,16 +9,32 @@
         <p class="company">{{ app.companyName || '企业内部表单与核销平台' }}</p>
       </div>
 
-      <template v-if="app.switches.wecomLogin">
+      <div v-if="canWecom && canPwd" class="mode-switch">
+        <button
+          type="button"
+          :class="['mode-item', { active: mode === 'wecom' }]"
+          @click="switchMode('wecom')"
+        >
+          <el-icon><ChatDotSquare /></el-icon>
+          企业微信登录
+        </button>
+        <button type="button" :class="['mode-item', { active: mode === 'pwd' }]" @click="switchMode('pwd')">
+          <el-icon><User /></el-icon>
+          账号登录
+        </button>
+      </div>
+
+      <template v-if="mode === 'wecom' && canWecom">
         <el-button type="primary" size="large" class="w-full wecom-btn" :loading="loading" @click="wecomLogin">
           <el-icon class="mr6"><ChatDotSquare /></el-icon>
           企业微信一键登录
         </el-button>
-        <p class="hint">在企业微信中打开将自动完成授权</p>
+        <p class="hint">
+          {{ inWeCom ? '已识别企业微信环境，点击即可一键授权登录' : '请在企业微信中打开本页面，或点击上方按钮完成授权' }}
+        </p>
       </template>
 
-      <template v-if="app.switches.passwordLogin">
-        <div v-if="app.switches.wecomLogin" class="divider"><span>或使用账号密码</span></div>
+      <template v-if="mode === 'pwd' && canPwd">
         <el-form :model="form" class="pwd-form" @submit.prevent="pwdLogin">
           <el-form-item>
             <el-input v-model="form.username" size="large" placeholder="账号 / 工号" :prefix-icon="User" clearable />
@@ -34,13 +50,10 @@
               @keyup.enter="pwdLogin"
             />
           </el-form-item>
-          <el-button size="large" class="w-full" :loading="loading" @click="pwdLogin">登录</el-button>
+          <el-button size="large" type="primary" class="w-full" :loading="loading" @click="pwdLogin">登录</el-button>
         </el-form>
+        <p v-if="!canWecom" class="hint">请使用企业微信扫码或联系管理员开通账号</p>
       </template>
-
-      <div class="tips">
-        <span v-if="app.env === 'dev'">演示账号：admin / 123456（超管）、zhangsan / 123456（员工）</span>
-      </div>
     </div>
 
     <div class="footer">{{ app.appearance.footerText }}</div>
@@ -62,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, ChatDotSquare, ArrowRight } from '@element-plus/icons-vue'
@@ -80,8 +93,27 @@ const mockVisible = ref(false)
 const form = reactive({ username: '', password: '' })
 const redirect = (route.query.redirect as string) || '/'
 
+/** 是否运行在企业微信内置浏览器中（UA 含 wxwork） */
+const inWeCom = /wxwork/i.test(navigator.userAgent)
+const canWecom = computed(() => !!app.switches.wecomLogin)
+const canPwd = computed(() => !!app.switches.passwordLogin)
+/** 登录方式：企业微信环境默认一键登录，其他环境默认账号密码 */
+const mode = ref<'wecom' | 'pwd'>('pwd')
+
+function defaultMode(): 'wecom' | 'pwd' {
+  if (!canWecom.value) return 'pwd'
+  if (!canPwd.value) return 'wecom'
+  return inWeCom ? 'wecom' : 'pwd'
+}
+
+function switchMode(m: 'wecom' | 'pwd') {
+  if (loading.value) return
+  mode.value = m
+}
+
 onMounted(async () => {
   await app.loadConfig()
+  mode.value = defaultMode()
   if (route.query.error) ElMessage.error(String(route.query.error))
   if (user.isLogin) router.replace(redirect)
 })
@@ -198,6 +230,46 @@ h1 {
 
 .w-full {
   width: 100%;
+}
+
+.mode-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: #f2f4f8;
+  border-radius: 12px;
+}
+
+.mode-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mode-item .el-icon {
+  font-size: 15px;
+}
+
+.mode-item:hover {
+  color: var(--theme-color);
+}
+
+.mode-item.active {
+  background: #fff;
+  color: var(--theme-color);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(20, 60, 130, 0.1);
 }
 
 .wecom-btn {

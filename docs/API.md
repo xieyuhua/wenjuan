@@ -100,7 +100,7 @@
 
 `GET /auth/wecom/callback?code=xxx&state=xxx`
 
-服务端完成 `gettoken → auth/getuserinfo → user/get`，按 `wecom_user_id` 绑定或按手机号兜底匹配员工，未匹配时自动开户，随后签发 JWT 并 302 跳转：
+服务端完成 `gettoken → auth/getuserinfo → user/get`，按 `wecom_user_id` 绑定，未命中再按用户名（`userId` 与 `wx_userId` 两种写法）或手机号兜底匹配并回写 `wecom_user_id`，仍未匹配时自动开户（用户名 `wx_企业微信userId`，被占用则追加 `_2`/`_3`；并发首次登录撞唯一索引会回查复用，不会返回 1062），随后签发 JWT 并 302 跳转：
 
 ```
 {WEB_URL}/#/auth/callback?token=<jwt>&redirect=<前端路由>
