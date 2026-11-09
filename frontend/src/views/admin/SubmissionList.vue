@@ -1,0 +1,404 @@
+<template>
+  <el-card shadow="never">
+    <div class="toolbar">
+      <el-select v-model="query.formId" placeholder="全部表单" clearable filterable style="width: 200px" @change="load(1)">
+        <el-option v-for="f in forms" :key="f.id" :label="f.title" :value="f.id" />
+      </el-select>
+      <el-tree-select
+        v-model="query.deptId"
+        :data="deptTree"
+        placeholder="全部部门"
+        clearable
+        check-strictly
+        :props="{ label: 'name', children: 'children' }"
+        node-key="id"
+        style="width: 190px"
+        @change="load(1)"
+      />
+      <el-select v-model="query.verifyStatus" placeholder="全部核销状态" clearable style="width: 150px" @change="load(1)">
+        <el-option label="待核销" value="pending" />
+        <el-option label="已核销" value="passed" />
+        <el-option label="已驳回" value="rejected" />
+        <el-option label="无需核销" value="none" />
+      </el-select>
+      <el-date-picker
+        v-model="dateRange"
+        type="daterange"
+        range-separator="至"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        value-format="YYYY-MM-DD"
+        style="width: 240px"
+        @change="onDateChange"
+      />
+      <el-input v-model="query.keyword" placeholder="姓名 / 门店 / 核销码" clearable style="width: 190px" @keyup.enter="load(1)" @clear="load(1)">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-button type="primary" plain @click="load(1)">查询</el-button>
+      <el-button text @click="reset">重置</el-button>
+      <div class="spacer"></div>
+      <el-button type="success" plain :icon="Download" :loading="exporting" @click="exportData">导出 Excel</el-button>
+    </div>
+
+    <el-table v-col-resize="'submission-list'" v-loading="loading" :data="list" stripe>
+      <el-table-column label="表单 / 门店" min-width="175">
+        <template #default="{ row }">
+          <div class="c-main">{{ row.formTitle }}</div>
+          <div class="c-sub">{{ row.storeName || '未选门店' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="提交人 / 部门" min-width="175">
+        <template #default="{ row }">
+          <div class="c-main">{{ row.employeeName }} <span class="c-sub">{{ row.mobile }}</span></div>
+          <div class="c-sub">{{ row.deptNames || '-' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="核销状态" width="105" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" :type="verifyType(row.verifyStatus)" effect="light">
+            {{ verifyText(row.verifyStatus) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="核销码" width="140">
+        <template #default="{ row }">
+          <span class="code">{{ row.verifyCode || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="提交时间" width="175">
+        <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+      </el-table-column>
+      <el-table-column label="来源" width="75" align="center">
+        <template #default="{ row }">
+          <span class="text-light">{{ row.source === 'wecom' ? '企微' : '网页' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="245" align="right" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+          <el-button
+            v-if="row.formType === 'verify' && row.verifyStatus !== 'passed' && row.status !== 'canceled'"
+            link
+            type="success"
+            @click="verify(row)"
+          >
+            核销
+          </el-button>
+          <el-button
+            v-if="row.formType === 'verify' && row.verifyStatus === 'pending'"
+            link
+            type="warning"
+            @click="reject(row)"
+          >
+            驳回
+          </el-button>
+          <el-button v-if="row.status !== 'canceled'" link @click="cancel(row)">作废</el-button>
+          <el-button link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <div class="empty-box">暂无提交记录</div>
+      </template>
+    </el-table>
+
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.pageSize"
+        :total="total"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="load()"
+        @size-change="load(1)"
+      />
+    </div>
+
+    <el-drawer v-model="drawer" title="提交详情" size="480px">
+      <template v-if="current">
+        <div class="d-head">
+          <div class="d-title">{{ current.formTitle }}</div>
+          <el-tag size="small" :type="verifyType(current.verifyStatus)">{{ verifyText(current.verifyStatus) }}</el-tag>
+        </div>
+        <el-descriptions :column="1" border size="small" class="mt12">
+          <el-descriptions-item label="提交人">{{ current.employeeName }}（{{ current.employeeNo || '-' }}）</el-descriptions-item>
+          <el-descriptions-item label="部门层级">{{ current.deptNames || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="门店">{{ current.storeName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="提交时间">{{ formatTime(current.createdAt) }}</el-descriptions-item>
+          <el-descriptions-item label="核销码">{{ current.verifyCode || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="核销人">{{ current.verifyByName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="核销时间">{{ formatTime(current.verifyAt) }}</el-descriptions-item>
+          <el-descriptions-item label="核销备注">{{ current.verifyRemark || '-' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <div class="section-title">填写内容</div>
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item v-for="it in detailRows" :key="it.label" :label="it.label">
+            <template v-if="it.images.length">
+              <el-image
+                v-for="(u, i) in it.images"
+                :key="u + i"
+                :src="u"
+                :preview-src-list="it.images"
+                :initial-index="i"
+                fit="cover"
+                style="width: 64px; height: 64px; border-radius: 6px; margin-right: 6px"
+                preview-teleported
+              />
+            </template>
+            <template v-else>{{ it.value }}</template>
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <div class="drawer-actions">
+          <el-button
+            v-if="current.formType === 'verify' && current.verifyStatus !== 'passed'"
+            type="success"
+            @click="verify(current)"
+          >
+            核销通过
+          </el-button>
+          <el-button
+            v-if="current.verifyStatus === 'pending'"
+            type="warning"
+            plain
+            @click="reject(current)"
+          >
+            驳回
+          </el-button>
+        </div>
+      </template>
+    </el-drawer>
+  </el-card>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Download, Search } from '@element-plus/icons-vue'
+import { adminApi } from '@/api'
+import type { FormField, Submission } from '@/types'
+import { formatTime, displayValue, VERIFY_STATUS_MAP } from '@/utils/form'
+
+const route = useRoute()
+
+const list = ref<Submission[]>([])
+const total = ref(0)
+const loading = ref(false)
+const exporting = ref(false)
+const forms = ref<any[]>([])
+const deptTree = ref<any[]>([])
+const dateRange = ref<string[]>([])
+const drawer = ref(false)
+const current = ref<Submission | null>(null)
+const currentFields = ref<FormField[]>([])
+
+const query = reactive<any>({
+  page: 1,
+  pageSize: 10,
+  formId: undefined,
+  deptId: undefined,
+  verifyStatus: '',
+  keyword: '',
+  startDate: '',
+  endDate: ''
+})
+
+const detailRows = computed(() => {
+  const data = current.value?.data || {}
+  if (currentFields.value.length) {
+    return currentFields.value.map((f) => {
+      const raw = data[f.key]
+      return {
+        label: f.label,
+        value: displayValue(f, raw),
+        images: f.type === 'image' && Array.isArray(raw) ? (raw as string[]) : []
+      }
+    })
+  }
+  return Object.keys(data).map((k) => ({ label: k, value: displayValue(undefined, data[k]), images: [] }))
+})
+
+function verifyText(s: string) {
+  return VERIFY_STATUS_MAP[s]?.text || '-'
+}
+
+function verifyType(s: string) {
+  if (s === 'passed') return 'success'
+  if (s === 'pending') return 'warning'
+  if (s === 'rejected') return 'danger'
+  return 'info'
+}
+
+function onDateChange(v: any) {
+  query.startDate = v?.[0] || ''
+  query.endDate = v?.[1] || ''
+  load(1)
+}
+
+function reset() {
+  Object.assign(query, {
+    page: 1,
+    formId: undefined,
+    deptId: undefined,
+    verifyStatus: '',
+    keyword: '',
+    startDate: '',
+    endDate: ''
+  })
+  dateRange.value = []
+  load(1)
+}
+
+function buildParams() {
+  return {
+    page: query.page,
+    pageSize: query.pageSize,
+    formId: query.formId,
+    deptId: query.deptId,
+    verifyStatus: query.verifyStatus,
+    keyword: query.keyword,
+    startDate: query.startDate,
+    endDate: query.endDate
+  }
+}
+
+async function load(page?: number) {
+  if (page) query.page = page
+  loading.value = true
+  try {
+    const res = await adminApi.submissionList(buildParams())
+    list.value = res.list || []
+    total.value = res.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+async function openDetail(row: Submission) {
+  current.value = row
+  drawer.value = true
+  try {
+    const f = await adminApi.formDetail(row.formId)
+    currentFields.value = f.fields || []
+  } catch {
+    currentFields.value = []
+  }
+}
+
+async function verify(row: Submission) {
+  const { value } = await ElMessageBox.prompt('核销备注（选填）', '确认核销', {
+    confirmButtonText: '确认核销',
+    cancelButtonText: '取消',
+    inputPlaceholder: '例如：已核对出库单'
+  }).catch(() => ({ value: null } as any))
+  if (value === null) return
+  await adminApi.verify(row.id, value || '')
+  ElMessage.success('核销成功')
+  drawer.value = false
+  load()
+}
+
+async function reject(row: Submission) {
+  const { value } = await ElMessageBox.prompt('请填写驳回原因', '驳回记录', {
+    confirmButtonText: '确认驳回',
+    inputPlaceholder: '例如：信息不完整，请重新提交'
+  }).catch(() => ({ value: null } as any))
+  if (value === null) return
+  await adminApi.reject(row.id, value || '')
+  ElMessage.success('已驳回')
+  drawer.value = false
+  load()
+}
+
+async function cancel(row: Submission) {
+  const { value } = await ElMessageBox.prompt('作废原因（选填）', '作废记录', {
+    confirmButtonText: '确认作废',
+    cancelButtonText: '取消'
+  }).catch(() => ({ value: null } as any))
+  if (value === null) return
+  await adminApi.cancelSubmission(row.id, value || '')
+  ElMessage.success('已作废')
+  drawer.value = false
+  load()
+}
+
+async function remove(row: Submission) {
+  try {
+    await ElMessageBox.confirm('删除后不可恢复，确定删除该记录？', '删除记录', { type: 'warning' })
+  } catch {
+    return
+  }
+  await adminApi.deleteSubmission(row.id)
+  ElMessage.success('已删除')
+  load()
+}
+
+async function exportData() {
+  exporting.value = true
+  try {
+    await adminApi.exportSubmissions(buildParams())
+    ElMessage.success('导出成功')
+  } catch {
+    /* 已提示 */
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function loadOptions() {
+  const [f, t] = await Promise.all([adminApi.formList({ page: 1, pageSize: 100 }), adminApi.orgTree()])
+  forms.value = f.list || []
+  deptTree.value = t.list || []
+}
+
+onMounted(async () => {
+  await loadOptions()
+  if (route.query.formId) query.formId = Number(route.query.formId)
+  load(1)
+})
+</script>
+
+<style scoped>
+.c-main {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.c-sub {
+  font-size: 11px;
+  color: var(--text-light);
+  font-weight: 400;
+  margin-top: 2px;
+}
+
+.code {
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  color: var(--text-sub);
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.d-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.d-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.drawer-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+</style>

@@ -1,0 +1,585 @@
+# 接口文档
+
+- Base URL：`http://localhost:8070/api`（开发，端口可自定义）
+- 健康检查：`GET /healthz`（根路径，非 `/api`）
+- 认证方式：除标注「公开」的接口外，均需携带请求头 `Authorization: Bearer <token>`
+- 编码：请求与响应均为 `application/json; charset=utf-8`
+
+## 0. 通用约定
+
+### 0.1 统一响应结构
+
+```json
+{ "code": 0, "message": "ok", "data": {} }
+```
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| 0 | 200 | 成功 |
+| 40000 | 400 | 参数错误 / 字段校验失败 |
+| 40100 | 401 | 未登录或 token 失效 |
+| 40300 | 403 | 无权限（含核销权限不足、数据范围之外） |
+| 40400 | 404 | 资源不存在 |
+| 40900 | 409 | 状态冲突（重复提交、已核销、已作废等） |
+| 50000 | 500 | 服务端错误 |
+
+分页响应的 `data` 结构：
+
+```json
+{ "list": [], "total": 128, "page": 1, "pageSize": 20 }
+```
+
+### 0.2 角色
+
+| 角色 | 说明 |
+| --- | --- |
+| `super_admin` | 超级管理员，全部数据与配置 |
+| `admin` | 管理员，全部数据 |
+| `manager` | 部门管理员，仅本部门（含子部门）数据 |
+| `user` | 普通员工，仅本人提交的数据 |
+
+### 0.3 组织层级快照
+
+提交记录写入时固化 `deptPath`（形如 `/1/2/10/`）、`deptNames`（`["示例企业有限公司","运营管理中心","信息技术部"]`）、`deptL1..deptL5`、门店与人员快照，保证历史数据与导出层级不受后续组织调整影响。
+
+---
+
+## 1. 认证
+
+### 1.1 公开配置（公开）
+
+`GET /public/config`
+
+无需登录，用于登录页展示开关与装修信息。
+
+```json
+{
+  "siteName": "企业内部表单中心",
+  "wecomLogin": true,
+  "passwordLogin": true,
+  "register": false,
+  "verifyMode": "peer",
+  "appearance": { "themeColor": "#2f6fed", "logoUrl": "", "notice": "" }
+}
+```
+
+`verifyMode`：全局核销权限，`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同事（同部门，含上级）。前端据此决定是否在员工端展示「核销台」与核销按钮。
+
+### 1.2 账号密码登录（公开）
+
+`POST /auth/login`
+
+```json
+{ "username": "zhangsan", "password": "123456" }
+```
+
+响应：
+
+```json
+{
+  "token": "eyJhbGciOi...",
+  "expiresAt": "2026-11-10T12:00:00+08:00",
+  "profile": {
+    "id": 3, "username": "zhangsan", "name": "张三", "role": "user", "roleName": "普通员工",
+    "deptId": 10, "deptName": "信息技术部", "deptPath": "/1/2/10/",
+    "deptFullName": "示例企业有限公司 / 运营管理中心 / 信息技术部",
+    "deptNames": ["示例企业有限公司", "运营管理中心", "信息技术部"],
+    "isAdmin": false, "isSuperAdmin": false
+  }
+}
+```
+
+### 1.3 企业微信授权地址（公开）
+
+`GET /auth/wecom/url?redirect=<前端路由>`
+
+返回 `{ "url": "https://open.weixin.qq.com/connect/oauth2/authorize?..." }`，前端直接 `location.href = url`。
+
+### 1.4 企业微信回调（公开）
+
+`GET /auth/wecom/callback?code=xxx&state=xxx`
+
+服务端完成 `gettoken → auth/getuserinfo → user/get`，按 `wecom_user_id` 绑定或按手机号兜底匹配员工，未匹配时自动开户，随后签发 JWT 并 302 跳转：
+
+```
+{WEB_URL}/#/auth/callback?token=<jwt>&redirect=<前端路由>
+```
+
+### 1.5 企业微信模拟登录（开发/测试）
+
+`POST /auth/wecom/mock-login`
+
+`corp_id` 为空且 `env != prod` 时可用，走与真实链路一致的内部流程。
+
+```json
+{ "userId": "zhangsan", "name": "张三", "deptId": 10 }
+```
+
+### 1.6 当前用户
+
+`GET /auth/me` → 返回与登录响应中 `profile` 相同的结构。
+
+### 1.7 退出登录
+
+`POST /auth/logout`
+
+### 1.8 修改密码
+
+`PUT /auth/password`
+
+```json
+{ "oldPassword": "123456", "newPassword": "abc12345" }
+```
+
+---
+
+## 2. 员工端
+
+### 2.1 表单卡片列表
+
+`GET /forms`
+
+返回当前用户可见、已上架且在有效期内的表单卡片（含图标、主题色、角标、我的提交数）。
+
+```json
+[
+  {
+    "id": 1, "title": "门店巡检登记表", "subtitle": "每日闭店前提交",
+    "type": "collect", "iconUrl": "/uploads/icons/inspect.png", "iconBg": "#eaf1ff",
+    "themeColor": "#2f6fed", "badge": "必填", "cardStyle": "gradient",
+    "needVerify": false, "requireStore": true, "myCount": 2, "allowMultiple": true
+  }
+]
+```
+
+`type`：`collect`（信息收集表）| `verify`（登记核销表）。
+
+### 2.2 表单详情（填写页）
+
+`GET /forms/:id`
+
+```json
+{
+  "id": 1, "title": "门店巡检登记表", "description": "请如实填写",
+  "requireStore": true, "needVerify": false,
+  "fields": [
+    { "key": "store_name", "label": "门店", "type": "store", "required": true, "width": "full" },
+    { "key": "photos", "label": "现场照片", "type": "image", "required": false, "maxCount": 3 },
+    { "key": "result", "label": "巡检结果", "type": "radio", "required": true,
+      "options": [{ "label": "合格", "value": "ok" }, { "label": "不合格", "value": "bad" }] }
+  ]
+}
+```
+
+### 2.3 门店搜索
+
+`GET /stores/search?keyword=徐汇&limit=20`
+
+按门店名称、简称、编码、地区模糊匹配，供「门店」类型字段下拉使用。
+
+```json
+[{ "id": 6, "code": "SH-006", "name": "上海徐汇门店", "shortName": "徐汇店", "region": "华东", "city": "上海" }]
+```
+
+### 2.4 提交表单
+
+`POST /submissions`
+
+```json
+{
+  "formId": 1,
+  "data": { "store_name": "6", "photos": ["/uploads/2026/11/a.jpg"], "result": "ok" },
+  "storeId": 6,
+  "remark": "已完成整改",
+  "source": "wecom"
+}
+```
+
+服务端为唯一权威校验方：必填、类型、选项合法性、数字范围、正则（手机/邮箱/身份证）、图片数量与后缀、单选/多选取值、开关与有效期、提交次数限制（`allowMultiple` / `maxSubmitPerUser`）、门店必填与部门范围，任一不满足返回 `40000` 并指明字段。
+
+响应返回新建记录（含 `id`），前端跳转记录详情。
+
+### 2.5 我的记录
+
+`GET /my/submissions?page=1&pageSize=20&formId=1&status=0&keyword=`
+
+`status`：`0` 待核销 | `1` 已核销 | `2` 已驳回 | `3` 已取消（按表单配置）。
+
+### 2.6 我的记录统计
+
+`GET /my/submissions/summary` → `{ "total": 8, "pending": 3, "verified": 4, "rejected": 1 }`
+
+### 2.7 我的记录导出
+
+`GET /my/export?formId=1` → `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+
+响应头：`Content-Disposition: attachment; filename*=UTF-8''%E6%88%91%E7%9A%84%E8%AE%B0%E5%BD%95.xlsx`
+
+受全局开关 `switch.export` 与表单 `allowExport` 双重控制。
+
+### 2.8 记录详情
+
+`GET /submissions/:id`
+
+普通员工仅可查看本人记录（否则 `40300`）；`manager` 限本部门范围；`admin` 及以上不限。
+
+```json
+{
+  "id": 12, "formId": 1, "formTitle": "门店巡检登记表", "status": 0, "statusText": "待核销",
+  "data": { "store_name": "6", "result": "ok" },
+  "submitterName": "张三", "submitterMobile": "13800000003",
+  "deptPath": "/1/2/10/", "deptNames": ["示例企业有限公司", "运营管理中心", "信息技术部"],
+  "deptL1": "示例企业有限公司", "deptL2": "运营管理中心", "deptL3": "信息技术部",
+  "storeName": "上海徐汇门店", "createdAt": "2026-11-09 10:21:33",
+  "verifiedAt": "", "verifyRemark": ""
+}
+```
+
+### 2.9 撤销本人记录
+
+`POST /submissions/:id/cancel`，body `{ "reason": "填错了" }`。
+
+### 2.10 上传文件
+
+`POST /upload`，`multipart/form-data`，字段名 `file`。
+
+限制：图片 jpg/jpeg/png/gif/webp，单文件 ≤ 5MB，按 `年/月` 分目录落盘。
+
+```json
+{ "url": "/uploads/2026/11/9f2c1a.jpg", "name": "a.jpg", "size": 183422 }
+```
+
+### 2.11 核销台（员工端核销）
+
+`GET /verify/forms` — 可核销表单列表：仅启用、类型为 `verify`、当前账号可见的表单，并附待核销条数。
+
+```json
+[ { "id": 1, "title": "门店物料登记核销表", "verifyMode": "", "pending": 4 } ]
+```
+
+`GET /verify/records?formId=1&keyword=HX261109&verifyStatus=pending&page=1&pageSize=10`
+
+- `keyword` 同时匹配核销码 / 姓名 / 手机号 / 门店名（「核销窗口」的关键信息查询）
+- `verifyStatus`：`pending`（默认）/ `passed` / `rejected` / `all`
+- 数据范围：普通员工限本部门 `deptPath` 前缀；`manager` 及以上按 `ScopeDeptPath`；不限表单时跨表单查询
+- 每条记录带 `canVerify`（当前账号能否核销）、`verifyDeniedReason`（不能核销的原因）、`effectiveVerifyMode`（该表单实际生效的核销权限）
+
+```json
+{
+  "list": [
+    {
+      "id": 12, "formId": 1, "formTitle": "门店物料登记核销表",
+      "employeeName": "张三", "deptNames": ["示例企业有限公司", "华东大区", "上海一部"],
+      "storeName": "上海南京东路店", "verifyCode": "HX2611097931", "verifyStatus": "pending",
+      "canVerify": true, "verifyDeniedReason": "", "effectiveVerifyMode": "peer",
+      "createdAt": "2026-11-09 13:52:00"
+    }
+  ],
+  "total": 1, "page": 1, "pageSize": 10
+}
+```
+
+`POST /submissions/:id/verify` — 员工端核销，body `{ "remark": "包装完好" }`，成功返回记录（`verifyStatus = passed`）。
+
+核销权限判定（服务端为唯一权威，失败返回 `40300` 并说明原因）：
+
+| 场景 | 结果 |
+| --- | --- |
+| `switch.verify` 关闭 / 非核销类表单 / 已核销 / 已驳回 / 已作废 | 拒绝 |
+| 后台账号（`manager` 及以上） | 数据范围内可核销 |
+| 本人记录，生效模式 `admin` | 拒绝：该表单仅后台可核销 |
+| 本人记录，生效模式 `self` / `peer` | 允许 |
+| 他人记录，生效模式 `self` | 拒绝：该表单仅提交人本人或后台可核销 |
+| 他人记录，生效模式 `peer` | 同部门（含上级部门）可核销，否则拒绝 |
+
+生效模式 = **角色档**（全局 `switch.verify_mode`）与**表单档**（`Form.verifyMode`）双重开关，取更严格的一档：
+
+| 全局 `switch.verify_mode` | 表单 `verifyMode` | 生效模式 |
+| --- | --- | --- |
+| `peer` | 空（跟随） | `peer` |
+| `peer` | `admin` | `admin`（表单收紧） |
+| `admin` | `peer` | `admin`（表单不能放宽角色档） |
+| `self` | `self` | `self` |
+
+即两者都允许才可以核销；非法值回落 `admin`。
+
+---
+
+## 3. 管理端（`/admin/*`，需 admin 及以上）
+
+### 3.1 仪表盘统计
+
+`GET /admin/stats?days=7`
+
+```json
+{
+  "formCount": 3, "submissionCount": 8, "todayCount": 2, "pendingCount": 3,
+  "employeeCount": 6, "storeCount": 9,
+  "trend": [{ "date": "2026-11-03", "count": 1 }],
+  "byForm": [{ "formId": 1, "title": "门店巡检登记表", "type": "collect", "count": 5, "pending": 2 }],
+  "byDept": [{ "name": "信息技术部", "count": 4 }]
+}
+```
+
+`byDept` 取最深一级非空部门作为统计口径。
+
+### 3.2 字段类型字典
+
+`GET /admin/form-field-types` → 18 种字段类型的 label/默认配置，供设计器渲染。
+
+### 3.3 表单管理
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/forms` | 列表（`keyword`/`type`/`status` 过滤，分页） |
+| POST | `/admin/forms` | 新建 |
+| GET | `/admin/forms/:id` | 详情（含 `fields`） |
+| PUT | `/admin/forms/:id` | 编辑 |
+| PUT | `/admin/forms/:id/status` | 上架/下架，body `{ "status": 1 }` |
+| DELETE | `/admin/forms/:id` | 删除（`?force=1` 连提交记录一并删除） |
+
+新建/编辑请求体：
+
+```json
+{
+  "title": "门店巡检登记表",
+  "subtitle": "每日闭店前提交",
+  "type": "collect",
+  "description": "请如实填写",
+  "iconUrl": "/uploads/icons/inspect.png",
+  "iconBg": "#eaf1ff",
+  "coverUrl": "",
+  "themeColor": "#2f6fed",
+  "badge": "必填",
+  "cardStyle": "gradient",
+  "fields": [ ... ],
+  "status": 1,
+  "needVerify": false,
+  "verifyMode": "peer",
+  "allowMultiple": true,
+  "maxSubmitPerUser": 0,
+  "allowSelfView": true,
+  "allowExport": true,
+  "requireStore": true,
+  "adminOnly": false,
+  "scopeDeptIds": [2, 10],
+  "startAt": "2026-11-01 00:00:00",
+  "endAt": "2026-12-31 23:59:59",
+  "sort": 0
+}
+```
+
+`maxSubmitPerUser = 0` 表示不限；`scopeDeptIds` 为空表示全员可见。
+
+### 3.4 提交记录管理
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/submissions` | 列表（`formId`/`status`/`deptId`/`keyword`/`dateRange` 过滤） |
+| GET | `/admin/submissions/:id` | 详情 |
+| POST | `/admin/submissions/:id/verify` | 核销，body `{ "remark": "已确认" }` |
+| POST | `/admin/submissions/:id/reject` | 驳回，body `{ "remark": "信息不全" }` |
+| POST | `/admin/submissions/:id/cancel` | 作废 |
+| DELETE | `/admin/submissions/:id` | 删除 |
+
+`manager` 只能操作 `deptPath` 前缀范围内的记录，越权返回 `40300`。
+
+### 3.5 导出
+
+`GET /admin/export/submissions?formId=1&deptId=2&status=0&startDate=&endDate=`
+
+Excel 结构：
+
+1. 合并标题行（表单名 + 导出时间）
+2. 冻结表头 + 开启 AutoFilter
+3. 部门层级列：`1级部门` … `N级部门`（按数据实际深度 3~5 列）+ `完整层级`（`A / B / C`）
+4. 人员列：姓名、工号、手机号；门店列：门店编码、门店名称、区域
+5. 动态字段列：按表单 `fields` 顺序、以 `label` 为表头
+6. 核销信息：状态、核销人、核销时间、核销备注、提交时间
+
+### 3.6 门店维护
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/stores` | 列表（`keyword`/`region`/`areaCode`/`status`，分页） |
+| GET | `/admin/stores/regions` | 区域字典 |
+| GET | `/admin/stores/:id` | 详情 |
+| GET | `/admin/stores/:id/members` | 门店人员（`{ store, list, total }`） |
+| POST | `/admin/stores` | 新建 |
+| PUT | `/admin/stores/:id` | 编辑 |
+| DELETE | `/admin/stores/:id` | 删除 |
+
+```json
+{
+  "code": "SH-006", "name": "上海徐汇门店", "shortName": "徐汇店",
+  "enterpriseCode": "DEMO", "areaCode": "SH1",
+  "region": "华东", "province": "上海", "city": "上海", "district": "徐汇区",
+  "address": "漕溪北路 100 号", "manager": "李四", "managerMobile": "13900000000",
+  "phone": "13900000000", "deptId": 10, "status": 1, "sort": 0, "remark": ""
+}
+```
+
+`enterpriseCode` 为企业特定编码，门店编码的唯一性按 `企业编码 + 门店编码` 判定；`areaCode` 是区域编码，填了但没给 `deptId` 时会按「企业编码 + 区域编码」自动关联组织架构里的部门。
+
+### 3.7 组织架构
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/org/tree` | 部门树（含员工数与上报表单数） |
+| GET | `/admin/org/depts/options` | 部门下拉（扁平，带 `path`/`level`） |
+| POST | `/admin/org/depts` | 新建部门 |
+| PUT | `/admin/org/depts/:id` | 编辑（可改父级，自动重算 `path`/`level`） |
+| DELETE | `/admin/org/depts/:id` | 删除（存在子部门或员工时拒绝） |
+| GET | `/admin/org/employees` | 员工列表（`deptId`/`keyword`/`role`/`status`） |
+| POST | `/admin/org/employees` | 新建员工 |
+| PUT | `/admin/org/employees/:id` | 编辑员工 |
+| DELETE | `/admin/org/employees/:id` | 删除员工 |
+| POST | `/admin/org/employees/:id/reset-password` | 重置密码 |
+| POST | `/admin/org/sync` | 从企业微信同步部门与人员（`switch.org_sync`） |
+
+部门请求体：
+
+```json
+{ "parentId": 2, "name": "信息技术部", "code": "IT", "enterpriseCode": "DEMO", "leaderId": 3, "sort": 0, "status": 1, "remark": "", "wecomDeptId": 1002 }
+```
+
+员工请求体：
+
+```json
+{
+  "username": "zhangsan", "password": "123456", "name": "张三",
+  "employeeNo": "E1003", "mobile": "13800000003", "email": "zhangsan@example.com",
+  "avatar": "", "deptId": 10, "position": "工程师", "role": "user", "status": 1,
+  "enterpriseCode": "DEMO", "storeCode": "SH001", "storeId": 0, "positionCode": "STORE_MANAGER"
+}
+```
+
+`role` 限 `super_admin` | `admin` | `manager` | `user`。
+`positionCode` 限 `STORE_MANAGER`（店长）/ `AREA_MANAGER`（区域经理），服务端按别名归一（店长、DM、区域经理、大区经理）。`storeCode` 与 `storeId` 二选一，都会回填 `storeId`/`storeCode`/`storeName` 快照。
+
+### 3.8 设置与装修
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/settings` | 全部设置（按 group 分组） |
+| PUT | `/admin/settings` | 批量写入，body `{ "group": "switch", "items": [{ "key": "export", "value": "true" }] }` |
+| PUT | `/admin/settings/switch` | 快捷改开关，body `{ "items": [{ "key": "wecom_login", "value": "true" }] }` |
+| PUT | `/admin/settings/appearance` | 装修配置 |
+
+全局开关（`switch.*`）：
+
+| key | 含义 |
+| --- | --- |
+| `wecom_login` | 企业微信扫码/授权登录 |
+| `password_login` | 账号密码登录 |
+| `form_center` | 员工端表单中心（关闭后仅提示） |
+| `self_view` | 员工查看本人记录 |
+| `export` | 导出功能 |
+| `verify` | 核销功能总开关 |
+| `register` | 自助注册 |
+| `org_sync` | 企微组织同步 |
+| `verify_mode` | 核销权限（字符串，非布尔）：`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同部门同事 |
+
+`GET/PUT /admin/settings` 响应额外返回 `verifyMode`（当前生效的全局核销权限），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局）。表单档与角色档同时生效、只能更严格，两者都允许才能核销。
+
+装修配置（`PUT /admin/settings/appearance`）：
+
+```json
+{
+  "siteName": "企业内部表单中心", "logoUrl": "/uploads/logo.png",
+  "themeColor": "#2f6fed", "bannerUrl": "", "notice": "本周五系统升级",
+  "footerText": "示例企业有限公司 · 信息技术部",
+  "cardColumns": 2, "cardRadius": 12, "bgColor": "#f5f7fb",
+  "showNotice": true, "showSearch": true,
+  "homeTitle": "请选择需要办理的表单", "homeSubtitle": "共 3 项待办"
+}
+```
+
+### 3.9 审计日志
+
+`GET /admin/logs?page=1&pageSize=20&action=&username=&startDate=&endDate=`
+
+```json
+{ "list": [{ "id": 88, "username": "admin", "action": "form.update", "target": "form:1", "ip": "127.0.0.1", "createdAt": "2026-11-09 11:02:10" }], "total": 88 }
+```
+
+### 3.10 组织 / 门店 / 人员 批量导入导出
+
+一个 Excel（.xlsx）承载三类数据，表头与导出完全一致，导出文件可直接回导。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/import/template` | 下载导入模板（三个数据 Sheet + 填写说明，示例行企业编码为 `SAMPLE`，导入时自动跳过） |
+| POST | `/admin/import/org` | 上传 Excel 导入（`multipart/form-data`，字段名 `file`，≤10MB） |
+| GET | `/admin/import/export` | 导出当前数据（三个 Sheet，同结构可回导）+「关联核查」Sheet |
+| GET | `/admin/import/check` | 关联核查，返回 `{ "total": 0, "issues": [] }` |
+
+Sheet 与表头：
+
+| Sheet | 表头 |
+| --- | --- |
+| 组织架构 | 企业编码、区域编码、区域名称、上级区域编码、负责人、状态 |
+| 门店 | 企业编码、门店编码、门店名称、区域编码、门店简称、省、市、区县、详细地址、店长、店长手机、联系电话、状态 |
+| 门店人员 | 企业编码、门店编码、工号、姓名、手机号、岗位固定编码、所属区域编码、状态 |
+
+关联规则：
+
+| 关联 | 编码 |
+| --- | --- |
+| 门店 → 组织架构 | 企业编码 + 区域编码（对应部门 `code`） |
+| 门店人员 → 门店 | 企业编码 + 门店编码 |
+| 门店人员 → 组织架构 | 所属区域编码（留空则跟随门店区域） |
+| 店长 / 区域经理 | 岗位固定编码 `STORE_MANAGER` / `AREA_MANAGER`（别名 店长、DM、区域经理、大区经理） |
+
+导入按 `企业编码 + 编码` upsert（新建/更新/未变分别计数）；子区域可排在父区域之前，导入结束统一重算 `path`/`level`；店长回填门店 `manager`/`managerMobile`，区域经理回填部门 `leaderName`；人员首次出现自动开户（密码 `123456`、角色 `user`），匹配顺序 工号 → 员工工号字段 → 手机号。
+
+响应示例：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "sheets": [
+      { "sheet": "组织架构", "total": 2, "created": 2, "updated": 0, "unchanged": 0, "failed": 0 },
+      { "sheet": "门店", "total": 1, "created": 1, "updated": 0, "unchanged": 0, "failed": 0 },
+      { "sheet": "门店人员", "total": 3, "created": 3, "updated": 0, "unchanged": 0, "failed": 0 }
+    ],
+    "errors": [],
+    "deptCreated": 2, "deptUpdated": 0,
+    "storeCreated": 1, "storeUpdated": 0,
+    "memberCreated": 3, "memberUpdated": 0,
+    "linkedStores": 1, "linkedMembers": 2, "managerFilled": 1,
+    "durationMs": 42
+  }
+}
+```
+
+断链不中断导入，问题行随响应返回：
+
+```json
+{ "sheet": "门店", "row": 2, "field": "区域编码", "value": "NOPE", "msg": "区域编码在组织架构中不存在，门店已导入但未关联部门" }
+```
+
+---
+
+## 4. 附录：字段类型
+
+| type | 说明 | 关键配置 |
+| --- | --- | --- |
+| `text` | 单行文本 | `maxLength`、`regex` |
+| `textarea` | 多行文本 | `rows`、`maxLength` |
+| `number` | 数字 | `min`、`max`、`precision` |
+| `select` | 单选下拉 | `options` |
+| `multi_select` | 多选下拉 | `options` |
+| `radio` | 单选 | `options` |
+| `checkbox` | 多选 | `options` |
+| `date` / `datetime` / `time` | 日期 / 日期时间 / 时间 | `format`、`min`、`max` |
+| `store` | 门店（服务端下拉搜索） | `single` |
+| `employee` | 员工选择 | `single` |
+| `phone` / `email` / `idcard` | 正则校验类文本 | `regex` |
+| `image` | 图片上传 | `maxCount`、`maxSize` |
+| `switch` | 开关 | — |
+| `rate` | 评分 | `count` |
+
+字段通用属性：`key`、`label`、`type`、`required`、`width`（`half`/`full`）、`placeholder`、`default`、`showInList`、`hint`、`options`。

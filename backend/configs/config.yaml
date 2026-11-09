@@ -1,0 +1,43 @@
+# ============================================================
+# 企业内部表单中心 - 配置文件
+# 开发环境：sqlite   |   生产环境：mysql
+# 所有配置项均可被同名大写环境变量覆盖，见下方注释
+# ============================================================
+app:
+  name: 企业内部表单中心
+  env: dev                               # dev | prod；上线改 prod（关闭 mock 登录、gin release）
+  port: 8070                            # 监听端口，可自定义；环境变量 APP_PORT 可覆盖
+  base_path: /api
+  upload_dir: ./data/uploads            # 环境变量 UPLOAD_DIR
+  # 前端访问地址，企业微信 OAuth 回调后跳转到这里
+  web_url: http://localhost:5173        # 环境变量 WEB_URL
+
+database:
+  # --------- 开发环境（默认） ---------
+  driver: sqlite                        # 环境变量 DB_DRIVER
+  dsn: ./data/formcenter.db             # 环境变量 DB_DSN
+  # --------- 生产环境（改成如下配置） ---------
+  # driver: mysql
+  # dsn: "root:123456@tcp(127.0.0.1:3306)/formcenter?charset=utf8mb4&parseTime=True&loc=Local"
+  max_idle_conns: 10
+  max_open_conns: 100
+  log_level: warn                       # silent | error | warn | info
+  auto_migrate: true                    # 启动时自动建表/升级表结构
+  seed: true                            # 空库时写入演示数据（生产建议 false）
+
+jwt:
+  secret: please-change-this-secret-in-production   # 环境变量 JWT_SECRET
+  expire_hours: 24                      # 环境变量 JWT_EXPIRE_HOURS
+  issuer: form-center
+
+# 企业微信（服务商自建应用）
+# corp_id 为空时登录走 mock 模式，便于本地/内网开发调试
+wecom:
+  corp_id: ""                           # 环境变量 WECOM_CORP_ID
+  agent_id: ""                          # 环境变量 WECOM_AGENT_ID
+  secret: ""                            # 环境变量 WECOM_SECRET
+  enable_mock: true                     # 环境变量 WECOM_ENABLE_MOCK
+  redirect_uri: ""                      # 环境变量 WECOM_REDIRECT_URI，默认 当前域名/api/auth/wecom/callback
+
+export:
+  max_rows: 20000                       # 单次导出最大行数

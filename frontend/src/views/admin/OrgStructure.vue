@@ -1,0 +1,590 @@
+<template>
+  <div class="org-page">
+    <el-card shadow="never" class="tree-card">
+      <template #header>
+        <div class="card-head">
+          <b>组织架构</b>
+          <div class="spacer"></div>
+          <el-tooltip content="批量导入（组织 / 门店 / 门店人员）">
+            <el-button size="small" :icon="Upload" circle @click="importOpen = true" />
+          </el-tooltip>
+          <el-tooltip content="导出核查（含关联校验）">
+            <el-button size="small" :icon="Download" circle @click="exportAll" />
+          </el-tooltip>
+          <el-tooltip content="新增一级区域">
+            <el-button size="small" :icon="Plus" circle @click="openDeptCreate(0)" />
+          </el-tooltip>
+        </div>
+      </template>
+      <el-tree
+        ref="treeRef"
+        :data="tree"
+        :props="{ label: 'name', children: 'children' }"
+        node-key="id"
+        default-expand-all
+        highlight-current
+        :expand-on-click-node="false"
+        @node-click="onNodeClick"
+      >
+        <template #default="{ data }">
+          <div class="tree-node">
+            <span class="node-label">
+              {{ data.name }}
+              <span class="count" v-if="data.memberCount">{{ data.memberCount }}人</span>
+              <span class="node-code" v-if="data.code">{{ data.code }}</span>
+            </span>
+            <span class="node-ops">
+              <el-icon @click.stop="openDeptCreate(data.id)"><Plus /></el-icon>
+              <el-icon @click.stop="openDeptEdit(data)"><Edit /></el-icon>
+              <el-icon @click.stop="removeDept(data)"><Delete /></el-icon>
+            </span>
+          </div>
+        </template>
+      </el-tree>
+      <div v-if="!tree.length" class="empty-box">暂无部门数据</div>
+    </el-card>
+
+    <el-card shadow="never" class="emp-card">
+      <template #header>
+        <div class="card-head">
+          <b>员工列表</b>
+          <span class="text-light" v-if="currentDeptName">· {{ currentDeptName }}</span>
+          <div class="spacer"></div>
+          <el-input v-model="query.keyword" placeholder="姓名 / 账号 / 手机" clearable size="small" style="width: 170px" @keyup.enter="loadEmployees(1)" @clear="loadEmployees(1)" />
+          <el-select v-model="query.role" placeholder="全部角色" clearable size="small" style="width: 110px" @change="loadEmployees(1)">
+            <el-option label="超级管理员" value="super_admin" />
+            <el-option label="管理员" value="admin" />
+            <el-option label="部门管理员" value="manager" />
+            <el-option label="普通员工" value="user" />
+          </el-select>
+          <el-button size="small" @click="loadEmployees(1)">查询</el-button>
+          <el-button size="small" :loading="syncing" @click="sync">同步企微</el-button>
+          <el-button size="small" type="primary" :icon="Plus" @click="openEmpCreate">新增员工</el-button>
+        </div>
+      </template>
+
+      <el-table v-col-resize="'org-employees'" v-loading="loading" :data="employees" stripe border>
+        <el-table-column label="姓名" width="100">
+          <template #default="{ row }">
+            <div class="c-main">{{ row.name }}</div>
+            <div class="c-sub">{{ row.username }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="employeeNo" label="工号" width="88" />
+        <el-table-column label="部门" min-width="110">
+          <template #default="{ row }">{{ row.deptName || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="门店" width="120">
+          <template #default="{ row }">
+            <div v-if="row.storeCode" class="c-main">{{ row.storeName }}</div>
+            <div v-if="row.storeCode" class="c-sub">{{ row.storeCode }}</div>
+            <span v-else class="text-light">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="岗位" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.positionCode === 'STORE_MANAGER'" size="small" type="warning">店长</el-tag>
+            <el-tag v-else-if="row.positionCode === 'AREA_MANAGER'" size="small" type="success">区域经理</el-tag>
+            <span v-else>{{ row.position || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="角色" width="116">
+          <template #default="{ row }">
+            <el-tag size="small" :type="roleType(row.role)" effect="light">{{ roleText(row.role) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="72" align="center">
+          <template #default="{ row }">
+            <span :style="{ color: row.status === 1 ? '#16a34a' : '#94a3b8' }">{{ row.status === 1 ? '在职' : '停用' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="168" align="right" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openEmpEdit(row)">编辑</el-button>
+            <el-button link @click="resetPwd(row)">重置密码</el-button>
+            <el-button link type="danger" @click="removeEmp(row)">停用</el-button>
+          </template>
+        </el-table-column>
+        <template #empty><div class="empty-box">该部门下暂无员工</div></template>
+      </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="query.page"
+          v-model:page-size="query.pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          @current-change="loadEmployees()"
+          @size-change="loadEmployees(1)"
+        />
+      </div>
+    </el-card>
+
+    <el-dialog v-model="deptDialog" :title="deptForm.id ? '编辑部门' : '新增部门'" width="460px" align-center>
+      <el-form label-position="top">
+        <el-form-item label="上级部门">
+          <el-tree-select
+            v-model="deptForm.parentId"
+            :data="tree"
+            :props="{ label: 'name', children: 'children' }"
+            node-key="id"
+            check-strictly
+            placeholder="不选则为一级部门"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="部门名称" required><el-input v-model="deptForm.name" /></el-form-item>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="区域编码"><el-input v-model="deptForm.code" placeholder="门店按此编码关联，如 SH1" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="企业编码"><el-input v-model="deptForm.enterpriseCode" placeholder="如 DEMO" /></el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="排序"><el-input-number v-model="deptForm.sort" :min="0" style="width: 100%" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="状态">
+              <el-radio-group v-model="deptForm.status">
+                <el-radio-button :value="1">启用</el-radio-button>
+                <el-radio-button :value="0">停用</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="备注"><el-input v-model="deptForm.remark" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="deptDialog = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveDept">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="empDialog" :title="empForm.id ? '编辑员工' : '新增员工'" width="600px" align-center>
+      <el-form label-position="top">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="姓名" required><el-input v-model="empForm.name" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="登录账号" required>
+              <el-input v-model="empForm.username" :disabled="!!empForm.id" placeholder="手机号或工号" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="工号"><el-input v-model="empForm.employeeNo" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="手机号"><el-input v-model="empForm.mobile" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="邮箱"><el-input v-model="empForm.email" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="empForm.id ? '重置密码（留空不改）' : '初始密码（默认 123456）'">
+              <el-input v-model="empForm.password" placeholder="至少 6 位" show-password />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="所属部门">
+              <el-tree-select
+                v-model="empForm.deptId"
+                :data="tree"
+                :props="{ label: 'name', children: 'children' }"
+                node-key="id"
+                check-strictly
+                clearable
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="职位"><el-input v-model="empForm.position" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="门店编码">
+              <el-select
+                v-model="empForm.storeCode"
+                filterable
+                clearable
+                allow-create
+                placeholder="按门店编码关联门店"
+                style="width: 100%"
+              >
+                <el-option v-for="s in storeOptions" :key="s.code" :label="`${s.code} ${s.name}`" :value="s.code" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="岗位固定编码">
+              <el-select v-model="empForm.positionCode" clearable placeholder="店长 / 区域经理" style="width: 100%">
+                <el-option label="STORE_MANAGER 店长" value="STORE_MANAGER" />
+                <el-option label="AREA_MANAGER 区域经理" value="AREA_MANAGER" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="企业编码"><el-input v-model="empForm.enterpriseCode" placeholder="如 DEMO" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="角色">
+              <el-select v-model="empForm.role" style="width: 100%">
+                <el-option label="普通员工" value="user" />
+                <el-option label="部门管理员" value="manager" />
+                <el-option label="管理员" value="admin" />
+                <el-option v-if="user.isSuperAdmin" label="超级管理员" value="super_admin" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="状态">
+              <el-radio-group v-model="empForm.status">
+                <el-radio-button :value="1">在职</el-radio-button>
+                <el-radio-button :value="0">停用</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="empDialog = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveEmp">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <ImportOrgDialog v-model="importOpen" @imported="afterImport" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
+import { Plus, Edit, Delete, Upload, Download } from '@element-plus/icons-vue'
+import { adminApi } from '@/api'
+import ImportOrgDialog from '@/components/ImportOrgDialog.vue'
+import { useUserStore } from '@/stores/user'
+
+const user = useUserStore()
+
+const tree = ref<any[]>([])
+const employees = ref<any[]>([])
+const total = ref(0)
+const loading = ref(false)
+const saving = ref(false)
+const syncing = ref(false)
+const importOpen = ref(false)
+const storeOptions = ref<any[]>([])
+const currentDeptId = ref<number | undefined>()
+const currentDeptName = ref('')
+const deptDialog = ref(false)
+const empDialog = ref(false)
+const treeRef = ref()
+
+const query = reactive<any>({ page: 1, pageSize: 10, keyword: '', role: '' })
+
+const deptForm = reactive<any>({ id: 0, parentId: 0, name: '', code: '', enterpriseCode: 'DEMO', sort: 0, status: 1, remark: '' })
+const empForm = reactive<any>({
+  id: 0,
+  username: '',
+  name: '',
+  employeeNo: '',
+  mobile: '',
+  email: '',
+  password: '',
+  deptId: undefined,
+  position: '',
+  enterpriseCode: 'DEMO',
+  storeCode: '',
+  positionCode: '',
+  role: 'user',
+  status: 1
+})
+
+function roleText(r: string) {
+  return { super_admin: '超管', admin: '管理员', manager: '部门管理员', user: '员工' }[r] || r
+}
+
+function roleType(r: string) {
+  return r === 'super_admin' ? 'danger' : r === 'admin' ? 'warning' : r === 'manager' ? 'primary' : 'info'
+}
+
+async function loadTree() {
+  const res = await adminApi.orgTree()
+  tree.value = res.list || []
+}
+
+function onNodeClick(data: any) {
+  currentDeptId.value = data.id
+  currentDeptName.value = data.name
+  loadEmployees(1)
+}
+
+async function loadEmployees(page?: number) {
+  if (page) query.page = page
+  loading.value = true
+  try {
+    const res = await adminApi.employeeList({ ...query, deptId: currentDeptId.value })
+    employees.value = res.list || []
+    total.value = res.total || 0
+  } finally {
+    loading.value = false
+  }
+}
+
+function openDeptCreate(parentId: number) {
+  Object.assign(deptForm, { id: 0, parentId, name: '', code: '', enterpriseCode: 'DEMO', sort: 0, status: 1, remark: '' })
+  deptDialog.value = true
+}
+
+function openDeptEdit(d: any) {
+  Object.assign(deptForm, {
+    id: d.id,
+    parentId: d.parentId,
+    name: d.name,
+    code: d.code,
+    enterpriseCode: d.enterpriseCode || 'DEMO',
+    sort: d.sort,
+    status: d.status,
+    remark: d.remark
+  })
+  deptDialog.value = true
+}
+
+async function saveDept() {
+  if (!deptForm.name) {
+    ElMessage.warning('请填写部门名称')
+    return
+  }
+  saving.value = true
+  try {
+    const payload = { ...deptForm, parentId: deptForm.parentId || 0 }
+    if (deptForm.id) await adminApi.updateDept(deptForm.id, payload)
+    else await adminApi.createDept(payload)
+    ElMessage.success('保存成功')
+    deptDialog.value = false
+    loadTree()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function removeDept(d: any) {
+  try {
+    await ElMessageBox.confirm(`确定删除部门「${d.name}」？`, '删除部门', { type: 'warning' })
+  } catch {
+    return
+  }
+  await adminApi.deleteDept(d.id)
+  ElMessage.success('已删除')
+  loadTree()
+  loadEmployees(1)
+}
+
+function openEmpCreate() {
+  Object.assign(empForm, {
+    id: 0,
+    username: '',
+    name: '',
+    employeeNo: '',
+    mobile: '',
+    email: '',
+    password: '',
+    deptId: currentDeptId.value,
+    position: '',
+    enterpriseCode: 'DEMO',
+    storeCode: '',
+    positionCode: '',
+    role: 'user',
+    status: 1
+  })
+  empDialog.value = true
+}
+
+function openEmpEdit(row: any) {
+  Object.assign(empForm, {
+    id: row.id,
+    username: row.username,
+    name: row.name,
+    employeeNo: row.employeeNo,
+    mobile: row.mobile,
+    email: row.email,
+    password: '',
+    deptId: row.deptId,
+    position: row.position,
+    enterpriseCode: row.enterpriseCode || 'DEMO',
+    storeCode: row.storeCode || '',
+    positionCode: row.positionCode || '',
+    role: row.role,
+    status: row.status
+  })
+  empDialog.value = true
+}
+
+async function saveEmp() {
+  if (!empForm.name || !empForm.username) {
+    ElMessage.warning('请填写姓名与登录账号')
+    return
+  }
+  saving.value = true
+  try {
+    const payload = { ...empForm, deptId: empForm.deptId || 0 }
+    if (empForm.id) await adminApi.updateEmployee(empForm.id, payload)
+    else await adminApi.createEmployee(payload)
+    ElMessage.success('保存成功')
+    empDialog.value = false
+    loadTree()
+    loadEmployees()
+  } finally {
+    saving.value = false
+  }
+}
+
+async function resetPwd(row: any) {
+  const { value } = await ElMessageBox.prompt(`为「${row.name}」设置新密码（留空则重置为 123456）`, '重置密码', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消'
+  }).catch(() => ({ value: null } as any))
+  if (value === null) return
+  const res = await adminApi.resetPassword(row.id, value || '')
+  ElNotification.success({ title: '密码已重置', message: `新密码：${res.password}`, duration: 6000 })
+}
+
+async function removeEmp(row: any) {
+  try {
+    await ElMessageBox.confirm(`确定停用员工「${row.name}」？`, '停用员工', { type: 'warning' })
+  } catch {
+    return
+  }
+  await adminApi.deleteEmployee(row.id)
+  ElMessage.success('已停用')
+  loadEmployees()
+}
+
+async function sync() {
+  syncing.value = true
+  try {
+    const res = await adminApi.syncOrg()
+    ElNotification.success({
+      title: '同步完成',
+      message: `部门新增 ${res.deptCreated}、更新 ${res.deptUpdated}；成员新增 ${res.userCreated}、更新 ${res.userUpdated}`,
+      duration: 6000
+    })
+    loadTree()
+    loadEmployees(1)
+  } finally {
+    syncing.value = false
+  }
+}
+
+async function loadStoreOptions() {
+  const res = await adminApi.storeList({ page: 1, pageSize: 200 })
+  storeOptions.value = res.list || []
+}
+
+function exportAll() {
+  adminApi.importExport()
+}
+
+function afterImport() {
+  loadTree()
+  loadEmployees()
+  loadStoreOptions()
+}
+
+onMounted(async () => {
+  await loadTree()
+  loadEmployees(1)
+  loadStoreOptions()
+})
+</script>
+
+<style scoped>
+.org-page {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .org-page {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.card-head .spacer {
+  flex: 1;
+}
+
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding-right: 4px;
+}
+
+.node-label {
+  flex: 1;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  font-size: 10px;
+  color: var(--text-light);
+  margin-left: 4px;
+}
+
+.node-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #4338ca;
+  background: #eef2ff;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+
+.node-ops {
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  color: var(--text-light);
+}
+
+.tree-node:hover .node-ops {
+  opacity: 1;
+}
+
+.c-main {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.c-sub {
+  font-size: 11px;
+  color: var(--text-light);
+  margin-top: 2px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+</style>

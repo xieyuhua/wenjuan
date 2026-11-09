@@ -1,0 +1,27 @@
+# 依赖
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# 构建产物与静态托管目录
+backend/bin/
+# backend/web/
+backend/dist/
+
+# 运行数据（数据库、上传文件、日志）
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+scripts/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 自动化临时产物
+frontend/shots/
+frontend/.edge-profile/

@@ -1,0 +1,255 @@
+:root {
+  --theme-color: #1677ff;
+  --bg-color: #f4f6fb;
+  --card-radius: 16px;
+  --text-main: #1f2937;
+  --text-sub: #6b7280;
+  --text-light: #9ca3af;
+  --border-color: #eef1f6;
+  --el-color-primary: #1677ff;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  background: var(--bg-color);
+  color: var(--text-main);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ---------- 通用 ---------- */
+.page {
+  min-height: 100vh;
+  padding-bottom: calc(16px + var(--safe-bottom));
+}
+
+.page-pad {
+  padding: 0 14px;
+}
+
+.text-sub {
+  color: var(--text-sub);
+}
+
+.text-light {
+  color: var(--text-light);
+}
+
+.flex {
+  display: flex;
+}
+
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mt8 { margin-top: 8px; }
+.mt12 { margin-top: 12px; }
+.mt16 { margin-top: 16px; }
+.mb12 { margin-bottom: 12px; }
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card {
+  background: #fff;
+  border-radius: var(--card-radius);
+  box-shadow: 0 6px 20px rgba(23, 43, 77, 0.06);
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 18px 0 10px;
+}
+
+.section-title::before {
+  content: '';
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--theme-color);
+}
+
+/* 状态标签 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.chip-pending { background: #fff4e6; color: #d97706; }
+.chip-done { background: #e9f9ef; color: #0f9d58; }
+.chip-closed { background: #f3f4f6; color: #6b7280; }
+.chip-danger { background: #feeceb; color: #e5484d; }
+.chip-info { background: #e8f1ff; color: #1677ff; }
+
+/* 移动端表单 */
+.m-form-item {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.m-form-item:last-child {
+  border-bottom: none;
+}
+
+.m-label {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.m-label .required {
+  color: #e5484d;
+}
+
+.m-tip {
+  font-size: 12px;
+  color: var(--text-light);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
+/* 底部操作栏 */
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 16px calc(10px + var(--safe-bottom));
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--border-color);
+  z-index: 30;
+}
+
+/* 管理后台通用 */
+.admin-card {
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.el-card {
+  border-radius: 10px !important;
+}
+
+/* 骨架/空态 */
+.empty-box {
+  padding: 60px 0;
+  text-align: center;
+  color: var(--text-light);
+}
+
+.empty-box .icon {
+  font-size: 44px;
+  margin-bottom: 8px;
+  opacity: 0.6;
+}
+
+/* 滚动条（桌面端） */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d7dce5;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 表格列宽拖动（v-col-resize） */
+.el-table__header-wrapper {
+  position: relative;
+}
+
+.col-resize-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.col-resize-handle {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  margin-left: 0;
+  cursor: col-resize;
+  pointer-events: auto;
+  border-radius: 3px;
+}
+
+.col-resize-handle:hover,
+body.col-resizing .col-resize-handle:hover {
+  background: var(--el-color-primary);
+  opacity: 0.35;
+}
+
+body.col-resizing {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
