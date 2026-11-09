@@ -389,6 +389,31 @@ func seedSubmissions(db *gorm.DB) error {
 				CreatedAt:  now.AddDate(0, 0, -ex.day).Add(time.Duration(k) * time.Minute),
 			})
 		}
+		// 追加 1 条已作废记录，便于演示「作废」的标识与留痕
+		if data, err := model.EncodeJSON(map[string]interface{}{
+			"store": "上海南京东路店", "material": "宣传立牌", "quantity": float64(3),
+			"unit": "件", "receiver": "张三",
+			"receive_date": now.AddDate(0, 0, -3).Format("2006-01-02"),
+			"remark":       "重复登记",
+		}); err == nil {
+			cancelAt := now.AddDate(0, 0, -3).Add(90 * time.Minute)
+			subs = append(subs, model.FormSubmission{
+				FormID: verifyForm.ID, FormTitle: verifyForm.Title, FormType: verifyForm.Type,
+				EmployeeID: 3, EmployeeName: "张三", EmployeeNo: "E1001", Mobile: "13800000001",
+				DeptID: 5, DeptPath: "/1/3/5/",
+				DeptNames: "示例企业有限公司/华东大区/上海一部", DeptLevel: 3,
+				DeptL1: "示例企业有限公司", DeptL2: "华东大区", DeptL3: "上海一部",
+				StoreID: 1, StoreName: "上海南京东路店",
+				Data: data, Status: model.SubmissionStatusCanceled, VerifyStatus: model.VerifyStatusPending,
+				VerifyCode:   fmt.Sprintf("HX%s%04d", now.Format("060102"), 3990),
+				Source:       "wecom",
+				CreatedAt:    now.AddDate(0, 0, -3),
+				CancelAt:     &cancelAt,
+				CancelByID:   1,
+				CancelByName: "系统管理员",
+				CancelReason: "重复登记，作废后重新提交",
+			})
+		}
 	}
 
 	if err := db.Create(&subs).Error; err != nil {

@@ -123,6 +123,61 @@ a {
 .chip-danger { background: #feeceb; color: #e5484d; }
 .chip-info { background: #e8f1ff; color: #1677ff; }
 
+/* 已作废：加删除线感 + 明确的红灰标识 */
+.chip-canceled {
+  background: #f4f4f5;
+  color: #9ca3af;
+  border: 1px dashed #d4d4d8;
+  text-decoration: none;
+}
+
+.chip-canceled::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9ca3af;
+}
+
+/* 作废记录整体弱化 */
+.is-canceled .r-title,
+.is-canceled .d-title,
+.is-canceled .c-main {
+  text-decoration: line-through;
+  color: var(--text-light) !important;
+}
+
+.is-canceled .r-body,
+.is-canceled .r-foot .code,
+.is-canceled .h-meta {
+  opacity: 0.6;
+}
+
+.is-canceled {
+  background: #fafafa !important;
+}
+
+/* 作废提示条 */
+.cancel-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #f8f8f8;
+  border: 1px dashed #d4d4d8;
+  color: #6b7280;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.cancel-banner .b-title {
+  color: #b91c1c;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
 /* 移动端表单 */
 .m-form-item {
   padding: 13px 0;

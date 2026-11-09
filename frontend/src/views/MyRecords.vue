@@ -20,6 +20,9 @@
         <div class="s-item danger">
           <b>{{ summary.rejected }}</b><span>已驳回</span>
         </div>
+        <div class="s-item void">
+          <b>{{ summary.canceled }}</b><span>已作废</span>
+        </div>
       </div>
 
       <div class="filters">
@@ -35,10 +38,10 @@
       </div>
 
       <div v-loading="loading" class="list">
-        <div v-for="r in list" :key="r.id" class="r-item card" @click="open(r)">
+        <div v-for="r in list" :key="r.id" class="r-item card" :class="{ 'is-canceled': isCanceled(r) }" @click="open(r)">
           <div class="r-head">
             <span class="r-title">{{ r.formTitle }}</span>
-            <span class="chip" :class="verifyChip(r).cls">{{ verifyChip(r).text }}</span>
+            <span class="chip" :class="rowChip(r).cls">{{ rowChip(r).text }}</span>
           </div>
           <div class="r-body">
             <div class="r-line">
@@ -51,7 +54,13 @@
             </div>
           </div>
           <div class="r-foot">
-            <span v-if="r.verifyCode" class="code">核销码 {{ r.verifyCode }}</span>
+            <span v-if="isCanceled(r)" class="cancel-text">
+              <span class="c-line">
+                <b>已作废</b><template v-if="r.cancelReason"> · {{ r.cancelReason }}</template>
+              </span>
+              <em>{{ r.cancelByName || '-' }} · {{ formatTime(r.cancelAt) }}</em>
+            </span>
+            <span v-else-if="r.verifyCode" class="code">核销码 {{ r.verifyCode }}</span>
             <span v-else class="code" />
             <span class="r-actions">
               <el-button
@@ -91,7 +100,7 @@ import NavBar from '@/components/NavBar.vue'
 import { formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
 import type { Submission } from '@/types'
-import { formatTime, VERIFY_STATUS_MAP } from '@/utils/form'
+import { formatTime, VERIFY_STATUS_MAP, isCanceled, SUBMISSION_STATUS_MAP } from '@/utils/form'
 
 const router = useRouter()
 const app = useAppStore()
@@ -102,17 +111,32 @@ const page = ref(1)
 const pageSize = 10
 const loading = ref(false)
 const verifyStatus = ref('')
-const summary = reactive({ total: 0, pending: 0, verified: 0, rejected: 0 })
+const summary = reactive({ total: 0, pending: 0, verified: 0, rejected: 0, canceled: 0 })
 
 const tabs = [
   { label: '全部', value: '' },
   { label: '待核销', value: 'pending' },
   { label: '已核销', value: 'passed' },
-  { label: '已驳回', value: 'rejected' }
+  { label: '已驳回', value: 'rejected' },
+  { label: '已作废', value: 'canceled' }
 ]
 
 function verifyChip(r: Submission) {
   return VERIFY_STATUS_MAP[r.verifyStatus] || { text: r.status, cls: 'chip-closed' }
+}
+
+/** 列表标签：已作废优先显示作废标识 */
+function rowChip(r: Submission) {
+  if (isCanceled(r)) return SUBMISSION_STATUS_MAP.canceled
+  return verifyChip(r)
+}
+
+/** 当前筛选条件：已作废按记录状态查，其余按核销状态查 */
+function queryParams() {
+  const p: Record<string, any> = { page: page.value, pageSize }
+  if (verifyStatus.value === 'canceled') p.status = 'canceled'
+  else p.verifyStatus = verifyStatus.value
+  return p
 }
 
 async function doVerify(r: Submission) {
@@ -134,11 +158,7 @@ async function load(reset = true) {
   }
   loading.value = true
   try {
-    const res = await formApi.mySubmissions({
-      page: page.value,
-      pageSize,
-      verifyStatus: verifyStatus.value
-    })
+    const res = await formApi.mySubmissions(queryParams())
     list.value = reset ? res.list || [] : [...list.value, ...(res.list || [])]
     total.value = res.total || 0
   } finally {
@@ -171,7 +191,10 @@ function open(r: Submission) {
 
 async function exportMine() {
   try {
-    await formApi.exportMine({ verifyStatus: verifyStatus.value })
+    const p: Record<string, any> = { ...queryParams() }
+    delete p.page
+    delete p.pageSize
+    await formApi.exportMine(p)
     ElMessage.success('导出成功')
   } catch {
     /* 已提示 */
@@ -218,6 +241,7 @@ onMounted(() => {
 .s-item.pending b { color: #d97706; }
 .s-item.done b { color: #0f9d58; }
 .s-item.danger b { color: #e5484d; }
+.s-item.void b { color: #9ca3af; }
 
 .filters {
   display: flex;
@@ -298,6 +322,33 @@ onMounted(() => {
 .code {
   color: var(--text-light);
   letter-spacing: 0.5px;
+}
+
+.cancel-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: #b91c1c;
+  font-size: 11.5px;
+  line-height: 1.4;
+  max-width: 66%;
+  text-align: left;
+}
+
+.cancel-text .c-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cancel-text b {
+  font-weight: 600;
+}
+
+.cancel-text em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--text-light);
 }
 
 .more {

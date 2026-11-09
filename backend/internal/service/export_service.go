@@ -121,7 +121,7 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 		headers = append(headers, f.Label)
 		fieldKeys = append(fieldKeys, f.Key)
 	}
-	headers = append(headers, "核销状态", "核销人", "核销时间", "核销备注", "核销码", "提交来源")
+	headers = append(headers, "核销状态", "核销人", "核销时间", "核销备注", "核销码", "记录状态", "作废人", "作废时间", "作废原因", "提交来源")
 
 	title := "提交记录导出"
 	if form != nil {
@@ -219,6 +219,14 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 		}
 		setCell(r.VerifyRemark)
 		setCell(r.VerifyCode)
+		setCell(r.StatusText())
+		setCell(r.CancelByName)
+		if r.CancelAt != nil {
+			setCell(r.CancelAt.Format("2006-01-02 15:04:05"))
+		} else {
+			setCell("")
+		}
+		setCell(r.CancelReason)
 		setCell(sourceText(r.Source))
 		_ = file.SetCellStyle(sheet, "A"+fmt.Sprint(rowIdx), lastCol+fmt.Sprint(rowIdx), bodyStyle)
 	}

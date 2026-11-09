@@ -56,10 +56,10 @@
 
       <!-- 结果 -->
       <div v-loading="loading" class="list">
-        <div v-for="r in list" :key="r.id" class="r-item card" @click="open(r)">
+        <div v-for="r in list" :key="r.id" class="r-item card" :class="{ 'is-canceled': isCanceled(r) }" @click="open(r)">
           <div class="r-head">
             <span class="r-title">{{ r.formTitle }}</span>
-            <span class="chip" :class="verifyChip(r).cls">{{ verifyChip(r).text }}</span>
+            <span class="chip" :class="rowChip(r).cls">{{ rowChip(r).text }}</span>
           </div>
 
           <div class="r-people">
@@ -115,7 +115,7 @@ import { formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import type { Submission, VerifyFormOption } from '@/types'
-import { formatTime, VERIFY_MODE_MAP, VERIFY_STATUS_MAP } from '@/utils/form'
+import { formatTime, VERIFY_MODE_MAP, VERIFY_STATUS_MAP, SUBMISSION_STATUS_MAP, isCanceled } from '@/utils/form'
 
 const router = useRouter()
 const app = useAppStore()
@@ -156,6 +156,12 @@ const emptyText = computed(() => {
 
 function verifyChip(r: Submission) {
   return VERIFY_STATUS_MAP[r.verifyStatus] || { text: r.status, cls: 'chip-closed' }
+}
+
+/** 列表标签：已作废优先显示作废标识 */
+function rowChip(r: Submission) {
+  if (isCanceled(r)) return SUBMISSION_STATUS_MAP.canceled
+  return verifyChip(r)
 }
 
 async function loadForms() {

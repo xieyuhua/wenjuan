@@ -15,11 +15,17 @@
         style="width: 190px"
         @change="load(1)"
       />
-      <el-select v-model="query.verifyStatus" placeholder="全部核销状态" clearable style="width: 150px" @change="load(1)">
+      <el-select v-model="query.verifyStatus" placeholder="全部核销状态" clearable style="width: 140px" @change="load(1)">
         <el-option label="待核销" value="pending" />
         <el-option label="已核销" value="passed" />
         <el-option label="已驳回" value="rejected" />
         <el-option label="无需核销" value="none" />
+      </el-select>
+      <el-select v-model="query.status" placeholder="全部记录状态" clearable style="width: 140px" @change="load(1)">
+        <el-option label="已提交" value="submitted" />
+        <el-option label="已核销" value="verified" />
+        <el-option label="已驳回" value="rejected" />
+        <el-option label="已作废" value="canceled" />
       </el-select>
       <el-date-picker
         v-model="dateRange"
@@ -40,7 +46,13 @@
       <el-button type="success" plain :icon="Download" :loading="exporting" @click="exportData">导出 Excel</el-button>
     </div>
 
-    <el-table v-col-resize="'submission-list'" v-loading="loading" :data="list" stripe>
+    <el-table
+      v-col-resize="'submission-list'"
+      v-loading="loading"
+      :data="list"
+      stripe
+      :row-class-name="rowClass"
+    >
       <el-table-column label="表单 / 门店" min-width="175">
         <template #default="{ row }">
           <div class="c-main">{{ row.formTitle }}</div>
@@ -55,7 +67,8 @@
       </el-table-column>
       <el-table-column label="核销状态" width="105" align="center">
         <template #default="{ row }">
-          <el-tag size="small" :type="verifyType(row.verifyStatus)" effect="light">
+          <span v-if="row.status === 'canceled'" class="text-light">—</span>
+          <el-tag v-else size="small" :type="verifyType(row.verifyStatus)" effect="light">
             {{ verifyText(row.verifyStatus) }}
           </el-tag>
         </template>
@@ -63,6 +76,18 @@
       <el-table-column label="核销码" width="140">
         <template #default="{ row }">
           <span class="code">{{ row.verifyCode || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="118" align="center">
+        <template #default="{ row }">
+          <el-tooltip
+            v-if="row.status === 'canceled'"
+            :content="cancelTip(row)"
+            placement="top"
+          >
+            <span class="chip chip-canceled">{{ SUBMISSION_STATUS_MAP.canceled.text }}</span>
+          </el-tooltip>
+          <span v-else class="chip" :class="statusChip(row.status).cls">{{ statusChip(row.status).text }}</span>
         </template>
       </el-table-column>
       <el-table-column label="提交时间" width="175">
@@ -85,7 +110,7 @@
             核销
           </el-button>
           <el-button
-            v-if="row.formType === 'verify' && row.verifyStatus === 'pending'"
+            v-if="row.formType === 'verify' && row.verifyStatus === 'pending' && row.status !== 'canceled'"
             link
             type="warning"
             @click="reject(row)"
@@ -119,7 +144,15 @@
           <div class="d-title">{{ current.formTitle }}</div>
           <el-tag size="small" :type="verifyType(current.verifyStatus)">{{ verifyText(current.verifyStatus) }}</el-tag>
         </div>
+        <div v-if="current.status === 'canceled'" class="cancel-banner">
+          <span>
+            <span class="b-title">该记录已作废</span>
+            作废人 {{ current.cancelByName || '-' }} · {{ formatTime(current.cancelAt) }}
+            <template v-if="current.cancelReason"> · 原因：{{ current.cancelReason }}</template>
+          </span>
+        </div>
         <el-descriptions :column="1" border size="small" class="mt12">
+          <el-descriptions-item label="记录状态">{{ SUBMISSION_STATUS_MAP[current.status]?.text || current.status }}</el-descriptions-item>
           <el-descriptions-item label="提交人">{{ current.employeeName }}（{{ current.employeeNo || '-' }}）</el-descriptions-item>
           <el-descriptions-item label="部门层级">{{ current.deptNames || '-' }}</el-descriptions-item>
           <el-descriptions-item label="门店">{{ current.storeName || '-' }}</el-descriptions-item>
@@ -151,14 +184,14 @@
 
         <div class="drawer-actions">
           <el-button
-            v-if="current.formType === 'verify' && current.verifyStatus !== 'passed'"
+            v-if="current.formType === 'verify' && current.verifyStatus !== 'passed' && current.status !== 'canceled'"
             type="success"
             @click="verify(current)"
           >
             核销通过
           </el-button>
           <el-button
-            v-if="current.verifyStatus === 'pending'"
+            v-if="current.verifyStatus === 'pending' && current.status !== 'canceled'"
             type="warning"
             plain
             @click="reject(current)"
@@ -178,7 +211,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Download, Search } from '@element-plus/icons-vue'
 import { adminApi } from '@/api'
 import type { FormField, Submission } from '@/types'
-import { formatTime, displayValue, VERIFY_STATUS_MAP } from '@/utils/form'
+import { formatTime, displayValue, VERIFY_STATUS_MAP, SUBMISSION_STATUS_MAP } from '@/utils/form'
 
 const route = useRoute()
 
@@ -199,6 +232,7 @@ const query = reactive<any>({
   formId: undefined,
   deptId: undefined,
   verifyStatus: '',
+  status: '',
   keyword: '',
   startDate: '',
   endDate: ''
@@ -230,6 +264,25 @@ function verifyType(s: string) {
   return 'info'
 }
 
+/** 记录状态标签 */
+function statusChip(s: string) {
+  return SUBMISSION_STATUS_MAP[s] || { text: s || '-', cls: 'chip-closed' }
+}
+
+/** 作废详情提示 */
+function cancelTip(row: Submission) {
+  const parts = ['已作废']
+  if (row.cancelByName) parts.push('人：' + row.cancelByName)
+  if (row.cancelAt) parts.push('时间：' + formatTime(row.cancelAt))
+  if (row.cancelReason) parts.push('原因：' + row.cancelReason)
+  return parts.join(' / ')
+}
+
+/** 作废行整行弱化 */
+function rowClass({ row }: { row: Submission }) {
+  return row.status === 'canceled' ? 'row-canceled' : ''
+}
+
 function onDateChange(v: any) {
   query.startDate = v?.[0] || ''
   query.endDate = v?.[1] || ''
@@ -242,6 +295,7 @@ function reset() {
     formId: undefined,
     deptId: undefined,
     verifyStatus: '',
+    status: '',
     keyword: '',
     startDate: '',
     endDate: ''
@@ -257,6 +311,7 @@ function buildParams() {
     formId: query.formId,
     deptId: query.deptId,
     verifyStatus: query.verifyStatus,
+    status: query.status,
     keyword: query.keyword,
     startDate: query.startDate,
     endDate: query.endDate
@@ -363,6 +418,21 @@ onMounted(async () => {
 .c-main {
   font-size: 13px;
   font-weight: 500;
+}
+
+/* 作废行：整行弱化 + 主文案删除线 */
+:deep(.row-canceled) .c-main {
+  text-decoration: line-through;
+  color: #9ca3af;
+}
+
+:deep(.row-canceled) .c-sub,
+:deep(.row-canceled) .code {
+  color: #c0c4cc;
+}
+
+:deep(.row-canceled) td {
+  background: #fafafa !important;
 }
 
 .c-sub {

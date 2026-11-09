@@ -236,9 +236,23 @@
 }
 ```
 
-### 2.9 撤销本人记录
+### 2.9 撤销（作废）本人记录
 
-`POST /submissions/:id/cancel`，body `{ "reason": "填错了" }`。
+`POST /submissions/:id/cancel`，body `{ "reason": "填错了" }`（`reason` 可空，空则记为「未填写作废原因」）。
+
+- 已核销记录 → `40900`「已核销记录需先撤销核销」；已作废记录 → `40900`「该记录已作废」。
+- 作废会写入 4 个留痕字段，并在响应/详情里返回：
+
+```json
+{
+  "id": 9, "status": "canceled", "cancelAt": "2026-11-09 18:07:39",
+  "cancelById": 3, "cancelByName": "张三", "cancelReason": "重复提交",
+  "canVerify": false, "verifyDeniedReason": "该记录已作废"
+}
+```
+
+- 记录状态 `status`：`submitted` 已提交 / `verified` 已核销 / `rejected` 已驳回 / `canceled` 已作废（与 `verifyStatus` 是两个维度）。
+- 作废记录的 `verifyStatus` 仍是 `pending`，因此所有「待核销」列表与统计都会显式排除 `status = canceled`。
 
 ### 2.10 上传文件
 
@@ -390,12 +404,17 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/admin/submissions` | 列表（`formId`/`status`/`deptId`/`keyword`/`dateRange` 过滤） |
+| GET | `/admin/submissions` | 列表（`formId`/`status`/`verifyStatus`/`deptId`/`keyword`/`startDate`/`endDate` 过滤） |
 | GET | `/admin/submissions/:id` | 详情 |
 | POST | `/admin/submissions/:id/verify` | 核销，body `{ "remark": "已确认" }` |
 | POST | `/admin/submissions/:id/reject` | 驳回，body `{ "remark": "信息不全" }` |
-| POST | `/admin/submissions/:id/cancel` | 作废 |
+| POST | `/admin/submissions/:id/cancel` | 作废，body `{ "reason": "重复提交" }` |
 | DELETE | `/admin/submissions/:id` | 删除 |
+
+`status` 取值 `submitted` / `verified` / `rejected` / `canceled`；`verifyStatus` 取值 `pending` / `passed` / `rejected` / `none`。
+传 `verifyStatus=pending` 且不传 `status` 时，服务端自动排除作废记录（`status <> canceled`），待核销统计同理。
+
+记录对象新增作废留痕字段：`cancelAt`、`cancelById`、`cancelByName`、`cancelReason`；另返回 `statusText`（已提交/已核销/已驳回/已作废）、`canVerify`、`verifyDeniedReason`。
 
 `manager` 只能操作 `deptPath` 前缀范围内的记录，越权返回 `40300`。
 
@@ -410,7 +429,8 @@ Excel 结构：
 3. 部门层级列：`1级部门` … `N级部门`（按数据实际深度 3~5 列）+ `完整层级`（`A / B / C`）
 4. 人员列：姓名、工号、手机号；门店列：门店编码、门店名称、区域
 5. 动态字段列：按表单 `fields` 顺序、以 `label` 为表头
-6. 核销信息：状态、核销人、核销时间、核销备注、提交时间
+6. 核销信息：核销状态、核销人、核销时间、核销备注、核销码
+7. 记录状态与作废留痕：记录状态（已提交/已核销/已驳回/已作废）、作废人、作废时间、作废原因
 
 ### 3.6 门店维护
 
@@ -471,6 +491,14 @@ Excel 结构：
 
 `role` 限 `super_admin` | `admin` | `manager` | `user`。
 `positionCode` 限 `STORE_MANAGER`（店长）/ `AREA_MANAGER`（区域经理），服务端按别名归一（店长、DM、区域经理、大区经理）。`storeCode` 与 `storeId` 二选一，都会回填 `storeId`/`storeCode`/`storeName` 快照。
+
+密码相关说明：密码以 **bcrypt 摘要**存库，任何接口都**不返回明文、也无法查看**，只能重置。
+
+| 场景 | 接口 | 说明 |
+| --- | --- | --- |
+| 管理员重置他人密码 | `POST /admin/org/employees/:id/reset-password`，body `{ "password": "新密码" }` | `password` 省略或为空时重置为默认 `123456`；新密码至少 6 位 |
+| 本人修改密码 | `POST /auth/change-password`，body `{ "oldPassword": "旧", "newPassword": "新" }` | 需校验原密码，新密码至少 6 位 |
+| 忘记密码、无法登录后台 | 运维命令 `bin/passwd -u admin -p 新密码`（`-list` 列出账号） | 直接改库，读取 `-c` 指定配置里的数据库；重置后旧 JWT 仍有效，需失效请更换 `JWT_SECRET` 并重启 |
 
 ### 3.8 设置与装修
 

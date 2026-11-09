@@ -4,10 +4,18 @@
 
     <div v-loading="loading" class="page-pad content">
       <template v-if="record">
-        <div class="head card">
+        <div v-if="canceled" class="cancel-banner">
+          <span>
+            <span class="b-title">该记录已作废</span>
+            作废人 {{ record.cancelByName || '-' }} · {{ formatTime(record.cancelAt) }}
+            <template v-if="record.cancelReason"> · 原因：{{ record.cancelReason }}</template>
+          </span>
+        </div>
+
+        <div class="head card" :class="{ 'is-canceled': canceled }">
           <div class="h-top">
             <h3>{{ record.formTitle }}</h3>
-            <span class="chip" :class="verifyChip.cls">{{ verifyChip.text }}</span>
+            <span class="chip" :class="headChip.cls">{{ headChip.text }}</span>
           </div>
           <div class="h-meta">
             <span>{{ formatTime(record.createdAt) }}</span>
@@ -20,7 +28,7 @@
           </div>
         </div>
 
-        <div v-if="record.verifyStatus !== 'none'" class="verify card">
+        <div v-if="record.verifyStatus !== 'none' && !canceled" class="verify card">
           <div class="v-title">核销信息</div>
           <div class="v-row">
             <span>核销人</span><b>{{ record.verifyByName || '-' }}</b>
@@ -74,7 +82,7 @@
           </div>
         </div>
 
-        <div v-if="canVerify || canCancel" class="actions">
+        <div v-if="(canVerify || canCancel) && !canceled" class="actions">
           <el-button v-if="canVerify" type="primary" round @click="doVerify">核销通过</el-button>
           <el-button v-if="canCancel" plain type="danger" @click="cancel">作废该记录</el-button>
         </div>
@@ -95,7 +103,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import NavBar from '@/components/NavBar.vue'
 import { formApi } from '@/api'
 import type { FormField, Submission } from '@/types'
-import { displayValue, formatTime, VERIFY_STATUS_MAP } from '@/utils/form'
+import { displayValue, formatTime, VERIFY_STATUS_MAP, isCanceled } from '@/utils/form'
 
 const route = useRoute()
 const record = ref<Submission | null>(null)
@@ -104,6 +112,13 @@ const loading = ref(false)
 
 const verifyChip = computed(
   () => VERIFY_STATUS_MAP[record.value?.verifyStatus || 'none'] || { text: '-', cls: 'chip-closed' }
+)
+
+const canceled = computed(() => isCanceled(record.value))
+
+/** 头部标签：已作废优先 */
+const headChip = computed(() =>
+  canceled.value ? { text: '已作废', cls: 'chip-canceled' } : verifyChip.value
 )
 
 const rows = computed(() => {

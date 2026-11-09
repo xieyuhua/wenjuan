@@ -134,7 +134,19 @@ export const SUBMISSION_STATUS_MAP: Record<string, { text: string; cls: string }
   submitted: { text: '已提交', cls: 'chip-info' },
   verified: { text: '已核销', cls: 'chip-done' },
   rejected: { text: '已驳回', cls: 'chip-danger' },
-  canceled: { text: '已作废', cls: 'chip-closed' }
+  canceled: { text: '已作废', cls: 'chip-canceled' }
+}
+
+/** 记录是否已作废 */
+export function isCanceled(s?: { status?: string } | null) {
+  return !!s && s.status === 'canceled'
+}
+
+/** 作废留痕摘要：作废人 · 时间 · 原因 */
+export function cancelSummary(s?: { cancelByName?: string; cancelAt?: string | null; cancelReason?: string } | null) {
+  if (!s) return ''
+  const parts = [s.cancelByName || '系统', formatTime(s.cancelAt), s.cancelReason].filter(Boolean)
+  return parts.join(' · ')
 }
 
 export function hexMix(hex: string, weight = 0.2) {

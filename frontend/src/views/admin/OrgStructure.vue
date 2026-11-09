@@ -1,5 +1,5 @@
 <template>
-  <div class="org-page">
+  <div class="org-page" :style="{ '--tree-w': treeWidth + 'px' }">
     <el-card shadow="never" class="tree-card">
       <template #header>
         <div class="card-head">
@@ -28,7 +28,7 @@
       >
         <template #default="{ data }">
           <div class="tree-node">
-            <span class="node-label">
+            <span class="node-label" :title="data.name + (data.code ? '（' + data.code + '）' : '')">
               {{ data.name }}
               <span class="count" v-if="data.memberCount">{{ data.memberCount }}人</span>
               <span class="node-code" v-if="data.code">{{ data.code }}</span>
@@ -43,6 +43,8 @@
       </el-tree>
       <div v-if="!tree.length" class="empty-box">暂无部门数据</div>
     </el-card>
+
+    <div class="splitter" title="拖动调整机构树宽度，双击复位" @mousedown="startResize" @dblclick="resetTreeWidth"></div>
 
     <el-card shadow="never" class="emp-card">
       <template #header>
@@ -284,6 +286,48 @@ const deptDialog = ref(false)
 const empDialog = ref(false)
 const treeRef = ref()
 
+/* ---------- 机构树面板宽度：可拖拽调整，双击复位，记住上次宽度 ---------- */
+const TREE_DEFAULT = 300
+const TREE_MIN = 200
+const TREE_MAX = 620
+const TREE_KEY = 'fc_org_tree_w'
+
+function clampTreeWidth(w: number) {
+  if (!Number.isFinite(w)) return TREE_DEFAULT
+  return Math.min(TREE_MAX, Math.max(TREE_MIN, Math.round(w)))
+}
+
+const treeWidth = ref(clampTreeWidth(Number(localStorage.getItem(TREE_KEY) || TREE_DEFAULT)))
+
+function startResize(e: MouseEvent) {
+  e.preventDefault()
+  const startX = e.clientX
+  const startW = treeWidth.value
+  document.body.classList.add('col-resizing')
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+
+  const onMove = (ev: MouseEvent) => {
+    treeWidth.value = clampTreeWidth(startW + (ev.clientX - startX))
+  }
+  const onUp = () => {
+    document.body.classList.remove('col-resizing')
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+    localStorage.setItem(TREE_KEY, String(treeWidth.value))
+    document.removeEventListener('mousemove', onMove)
+    document.removeEventListener('mouseup', onUp)
+  }
+  document.addEventListener('mousemove', onMove)
+  document.addEventListener('mouseup', onUp)
+}
+
+function resetTreeWidth() {
+  treeWidth.value = TREE_DEFAULT
+  localStorage.removeItem(TREE_KEY)
+  ElMessage.info('机构树宽度已恢复默认')
+}
+
 const query = reactive<any>({ page: 1, pageSize: 10, keyword: '', role: '' })
 
 const deptForm = reactive<any>({ id: 0, parentId: 0, name: '', code: '', enterpriseCode: 'DEMO', sort: 0, status: 1, remark: '' })
@@ -505,14 +549,46 @@ onMounted(async () => {
 <style scoped>
 .org-page {
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-columns: var(--tree-w, 300px) 6px minmax(0, 1fr);
   gap: 14px;
   align-items: start;
+}
+
+/* 机构树与员工列表之间的拖拽分隔条 */
+.splitter {
+  position: relative;
+  align-self: stretch;
+  min-height: 120px;
+  margin: 0 -4px;
+  cursor: col-resize;
+  border-radius: 3px;
+  transition: background 0.15s;
+}
+
+.splitter::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  border-radius: 2px;
+  transition: background 0.15s;
+}
+
+.splitter:hover::before {
+  background: var(--theme-color);
 }
 
 @media (max-width: 1000px) {
   .org-page {
     grid-template-columns: 1fr;
+  }
+
+  .splitter {
+    display: none;
   }
 }
 
@@ -529,24 +605,47 @@ onMounted(async () => {
 
 .tree-node {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   width: 100%;
   padding-right: 4px;
 }
 
+.tree-node .node-ops {
+  margin-top: 3px;
+}
+
 .node-label {
   flex: 1;
+  min-width: 0;
   font-size: 13px;
+  line-height: 1.35;
+  /* 名称过长时最多折两行显示，仍放不下再省略；悬停 title 可看全名 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-all;
+}
+
+/* 折行后节点行高自适应 */
+.org-page :deep(.el-tree-node__content) {
+  height: auto;
+  min-height: 32px;
+  padding: 3px 0;
+  align-items: flex-start;
+}
+
+.org-page :deep(.el-tree-node__content > .el-tree-node__expand-icon) {
+  margin-top: 5px;
 }
 
 .count {
   font-size: 10px;
   color: var(--text-light);
   margin-left: 4px;
+  white-space: nowrap;
 }
 
 .node-code {
@@ -557,6 +656,7 @@ onMounted(async () => {
   border-radius: 4px;
   padding: 0 4px;
   margin-left: 4px;
+  white-space: nowrap;
 }
 
 .node-ops {

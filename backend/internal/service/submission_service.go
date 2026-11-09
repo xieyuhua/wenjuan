@@ -125,8 +125,8 @@ func (s *SubmissionService) Create(emp *model.Employee, req dto.SubmissionCreate
 		DeptLevel: len(snap.Names),
 		DeptL1:    levels[0], DeptL2: levels[1], DeptL3: levels[2], DeptL4: levels[3], DeptL5: levels[4],
 		StoreID: storeID, StoreName: storeName,
-		Data:   dataJSON,
-		Status: model.SubmissionStatusSubmitted,
+		Data:         dataJSON,
+		Status:       model.SubmissionStatusSubmitted,
 		VerifyStatus: verifyStatus,
 		VerifyCode:   verifyCode,
 		SubmitIP:     ip,
@@ -172,6 +172,10 @@ func (s *SubmissionService) List(emp *model.Employee, q dto.SubmissionQuery) ([]
 		FormID: q.FormID, FormType: q.FormType, StoreID: q.StoreID,
 		Status: q.Status, VerifyStatus: q.VerifyStatus, Keyword: q.Keyword,
 		Page: q.Page, PageSize: q.PageSize,
+	}
+	// 「待核销」里不该出现已作废记录（作废后 verify_status 仍是 pending）
+	if q.Status == "" && strings.EqualFold(q.VerifyStatus, model.VerifyStatusPending) {
+		f.ExcludeCanceled = true
 	}
 	start, err := parseDayStart(q.StartDate)
 	if err != nil {
@@ -536,9 +540,21 @@ func (s *SubmissionService) Cancel(emp *model.Employee, id uint64, reason string
 	if sub.Status == model.SubmissionStatusVerified {
 		return apperr.Conflict("已核销记录需先撤销核销")
 	}
+	if sub.Status == model.SubmissionStatusCanceled {
+		return apperr.Conflict("该记录已作废")
+	}
+	now := time.Now()
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		reason = "未填写作废原因"
+	}
 	return s.repos.Submission.Updates(id, map[string]interface{}{
-		"status": model.SubmissionStatusCanceled,
-		"remark": reason,
+		"status":         model.SubmissionStatusCanceled,
+		"cancel_at":      &now,
+		"cancel_by_id":   emp.ID,
+		"cancel_by_name": emp.Name,
+		"cancel_reason":  reason,
+		"remark":         reason,
 	})
 }
 
@@ -603,6 +619,7 @@ type MineSummary struct {
 	Pending  int64 `json:"pending"`
 	Verified int64 `json:"verified"`
 	Rejected int64 `json:"rejected"`
+	Canceled int64 `json:"canceled"`
 }
 
 func (s *SubmissionService) MineSummary(emp *model.Employee) (*MineSummary, error) {
@@ -612,6 +629,10 @@ func (s *SubmissionService) MineSummary(emp *model.Employee) (*MineSummary, erro
 	}
 	sum := &MineSummary{Total: int64(len(list))}
 	for _, it := range list {
+		if it.IsCanceled() {
+			sum.Canceled++
+			continue
+		}
 		switch it.VerifyStatus {
 		case model.VerifyStatusPending:
 			sum.Pending++

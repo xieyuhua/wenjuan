@@ -1,59 +1,70 @@
 <template>
   <div class="login-page">
-    <div class="bg-deco"></div>
-    <div class="login-card">
-      <div class="brand">
-        <img v-if="app.appearance.logoUrl" :src="app.appearance.logoUrl" class="logo" alt="logo" />
-        <div v-else class="logo-fallback">{{ (app.siteName || '表')[0] }}</div>
-        <h1>{{ app.siteName }}</h1>
-        <p class="company">{{ app.companyName || '企业内部表单与核销平台' }}</p>
+    <div class="login-shell">
+      <section class="login-aside">
+        <div class="aside-badge">企业内部表单与核销平台</div>
+        <h2>把登记、核销、导出<br />收进一套系统</h2>
+        <ul class="aside-list">
+          <li><el-icon><Document /></el-icon><span>表单后台自由装修，字段随业务调整</span></li>
+          <li><el-icon><CircleCheck /></el-icon><span>提交 → 核销 → 归档，全流程留痕可追溯</span></li>
+          <li><el-icon><OfficeBuilding /></el-icon><span>组织 / 门店 / 人员编码 Excel 批量导入</span></li>
+        </ul>
+      </section>
+
+      <div class="login-card">
+        <div class="brand">
+          <img v-if="app.appearance.logoUrl" :src="app.appearance.logoUrl" class="logo" alt="logo" />
+          <div v-else class="logo-fallback">{{ (app.siteName || '表')[0] }}</div>
+          <h1>{{ app.siteName }}</h1>
+          <p class="company">{{ app.companyName || '企业内部表单与核销平台' }}</p>
+        </div>
+
+        <div v-if="canWecom && canPwd" class="mode-switch">
+          <button
+            type="button"
+            :class="['mode-item', { active: mode === 'wecom' }]"
+            @click="switchMode('wecom')"
+          >
+            <el-icon><ChatDotSquare /></el-icon>
+            企业微信登录
+          </button>
+          <button type="button" :class="['mode-item', { active: mode === 'pwd' }]" @click="switchMode('pwd')">
+            <el-icon><User /></el-icon>
+            账号登录
+          </button>
+        </div>
+
+        <template v-if="mode === 'wecom' && canWecom">
+          <el-button type="primary" size="large" class="w-full wecom-btn" :loading="loading" @click="wecomLogin">
+            <el-icon class="mr6"><ChatDotSquare /></el-icon>
+            企业微信一键登录
+          </el-button>
+          <p class="hint">
+            {{ inWeCom ? '已识别企业微信环境，点击即可一键授权登录' : '请在企业微信中打开本页面，或点击上方按钮完成授权' }}
+          </p>
+        </template>
+
+        <template v-if="mode === 'pwd' && canPwd">
+          <el-form :model="form" class="pwd-form" @submit.prevent="pwdLogin">
+            <el-form-item>
+              <el-input v-model="form.username" size="large" placeholder="账号 / 工号" :prefix-icon="User" clearable />
+            </el-form-item>
+            <el-form-item>
+              <el-input
+                v-model="form.password"
+                size="large"
+                type="password"
+                placeholder="密码"
+                :prefix-icon="Lock"
+                show-password
+                @keyup.enter="pwdLogin"
+              />
+            </el-form-item>
+            <el-button size="large" type="primary" class="w-full" :loading="loading" @click="pwdLogin">登录</el-button>
+          </el-form>
+          <p v-if="!canWecom" class="hint">请使用企业微信扫码或联系管理员开通账号</p>
+        </template>
       </div>
-
-      <div v-if="canWecom && canPwd" class="mode-switch">
-        <button
-          type="button"
-          :class="['mode-item', { active: mode === 'wecom' }]"
-          @click="switchMode('wecom')"
-        >
-          <el-icon><ChatDotSquare /></el-icon>
-          企业微信登录
-        </button>
-        <button type="button" :class="['mode-item', { active: mode === 'pwd' }]" @click="switchMode('pwd')">
-          <el-icon><User /></el-icon>
-          账号登录
-        </button>
-      </div>
-
-      <template v-if="mode === 'wecom' && canWecom">
-        <el-button type="primary" size="large" class="w-full wecom-btn" :loading="loading" @click="wecomLogin">
-          <el-icon class="mr6"><ChatDotSquare /></el-icon>
-          企业微信一键登录
-        </el-button>
-        <p class="hint">
-          {{ inWeCom ? '已识别企业微信环境，点击即可一键授权登录' : '请在企业微信中打开本页面，或点击上方按钮完成授权' }}
-        </p>
-      </template>
-
-      <template v-if="mode === 'pwd' && canPwd">
-        <el-form :model="form" class="pwd-form" @submit.prevent="pwdLogin">
-          <el-form-item>
-            <el-input v-model="form.username" size="large" placeholder="账号 / 工号" :prefix-icon="User" clearable />
-          </el-form-item>
-          <el-form-item>
-            <el-input
-              v-model="form.password"
-              size="large"
-              type="password"
-              placeholder="密码"
-              :prefix-icon="Lock"
-              show-password
-              @keyup.enter="pwdLogin"
-            />
-          </el-form-item>
-          <el-button size="large" type="primary" class="w-full" :loading="loading" @click="pwdLogin">登录</el-button>
-        </el-form>
-        <p v-if="!canWecom" class="hint">请使用企业微信扫码或联系管理员开通账号</p>
-      </template>
     </div>
 
     <div class="footer">{{ app.appearance.footerText }}</div>
@@ -78,7 +89,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, ChatDotSquare, ArrowRight } from '@element-plus/icons-vue'
+import { User, Lock, ChatDotSquare, ArrowRight, Document, CircleCheck, OfficeBuilding } from '@element-plus/icons-vue'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import { authApi } from '@/api'
@@ -167,29 +178,129 @@ async function mockLogin(userId: string) {
 <style scoped>
 .login-page {
   min-height: 100vh;
-  background: linear-gradient(165deg, var(--theme-color) 0%, #6aa9ff 46%, #f4f6fb 46.2%, #f4f6fb 100%);
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 100%;
+  /* 装饰光斑改为背景绘制，不再用绝对定位元素，避免超出视口产生左右滑动 */
+  background:
+    radial-gradient(circle at 100% -4%, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 118px, rgba(255, 255, 255, 0) 119px),
+    linear-gradient(165deg, var(--theme-color) 0%, #6aa9ff 46%, #f4f6fb 46.2%, #f4f6fb 100%);
   padding: 56px 20px 24px;
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
 }
 
-.bg-deco {
-  position: absolute;
-  top: -60px;
-  right: -50px;
-  width: 200px;
-  height: 200px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
+.login-shell {
+  width: 100%;
+  max-width: 980px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+}
+
+/* 桌面端左侧介绍区：宽屏下不再只有一张小卡片悬在中间 */
+.login-aside {
+  display: none;
+  flex: 1 1 auto;
+  max-width: 420px;
+  color: #fff;
+}
+
+.aside-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  background: rgba(255, 255, 255, 0.18);
+  margin-bottom: 16px;
+}
+
+.login-aside h2 {
+  font-size: 30px;
+  line-height: 1.35;
+  margin: 0 0 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.aside-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.aside-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.aside-list .el-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 15px;
+  flex: 0 0 26px;
 }
 
 .login-card {
   position: relative;
+  width: 100%;
+  max-width: 420px;
   background: #fff;
   border-radius: 18px;
   padding: 26px 20px 18px;
   box-shadow: 0 18px 40px rgba(20, 60, 130, 0.14);
+}
+
+/* 桌面 / 平板横屏：左侧蓝色区放介绍，右侧浅色区放卡片，卡片固定 400px 居中 */
+@media (min-width: 900px) {
+  .login-page {
+    padding: 40px 32px 24px;
+    /* 竖向分栏：左 46% 品牌蓝（白字介绍），右浅底（白卡片），对比度稳定 */
+    background:
+      radial-gradient(circle at 8% 6%, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 150px, rgba(255, 255, 255, 0) 151px),
+      linear-gradient(90deg, #1677ff 0%, #5c9dff 45.7%, #eef3fb 46%, #eef3fb 100%);
+  }
+
+  .login-shell {
+    gap: 48px;
+  }
+
+  .login-aside {
+    display: block;
+    max-width: 360px;
+  }
+
+  .login-card {
+    flex: 0 0 400px;
+    max-width: 400px;
+    padding: 32px 30px 24px;
+  }
+
+  .logo,
+  .logo-fallback {
+    width: 52px;
+    height: 52px;
+    font-size: 23px;
+  }
+
+  h1 {
+    font-size: 20px;
+  }
 }
 
 .brand {
@@ -381,5 +492,40 @@ h1 {
 .mock-info .m {
   font-size: 11px;
   color: var(--text-light);
+}
+
+/* ---------- 小屏适配：窄屏收边距，矮屏收紧上边距，避免出现横向滚动 ---------- */
+@media (max-width: 380px) {
+  .login-page {
+    padding: 34px 14px 20px;
+  }
+
+  .login-card {
+    padding: 22px 16px 16px;
+    border-radius: 16px;
+  }
+
+  .mode-item {
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .mode-item .el-icon {
+    font-size: 14px;
+  }
+}
+
+@media (max-height: 680px) {
+  .login-page {
+    padding-top: 26px;
+  }
+
+  .brand {
+    margin-bottom: 16px;
+  }
+
+  .footer {
+    padding-top: 18px;
+  }
 }
 </style>

@@ -124,6 +124,11 @@ export interface Submission {
   submitIp: string
   source: string
   remark: string
+  /** 作废留痕 */
+  cancelAt?: string | null
+  cancelById?: number
+  cancelByName?: string
+  cancelReason?: string
   createdAt: string
   /** 当前登录人能否核销（接口实时计算） */
   canVerify?: boolean

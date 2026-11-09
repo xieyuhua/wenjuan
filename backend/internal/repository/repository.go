@@ -465,12 +465,14 @@ type SubmissionFilter struct {
 	StoreID      uint64
 	Status       string
 	VerifyStatus string
-	FormType     string
-	Keyword      string
-	StartTime    *time.Time
-	EndTime      *time.Time
-	Page         int
-	PageSize     int
+	// ExcludeCanceled 排除已作废记录（待核销列表不该混入作废记录）
+	ExcludeCanceled bool
+	FormType        string
+	Keyword         string
+	StartTime       *time.Time
+	EndTime         *time.Time
+	Page            int
+	PageSize        int
 }
 
 func (r *SubmissionRepo) DB() *gorm.DB { return r.db }
@@ -496,6 +498,9 @@ func (r *SubmissionRepo) applyFilter(q *gorm.DB, f SubmissionFilter) *gorm.DB {
 	}
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
+	}
+	if f.ExcludeCanceled {
+		q = q.Where("status <> ?", model.SubmissionStatusCanceled)
 	}
 	if f.VerifyStatus != "" {
 		q = q.Where("verify_status = ?", f.VerifyStatus)
@@ -593,7 +598,7 @@ func (r *SubmissionRepo) CountPendingByForm() (map[uint64]int64, error) {
 	var rows []row
 	err := r.db.Model(&model.FormSubmission{}).
 		Select("form_id, COUNT(*) as cnt").
-		Where("verify_status = ?", model.VerifyStatusPending).
+		Where("verify_status = ? AND status <> ?", model.VerifyStatusPending, model.SubmissionStatusCanceled).
 		Group("form_id").Scan(&rows).Error
 	out := make(map[uint64]int64, len(rows))
 	for _, x := range rows {
@@ -618,7 +623,7 @@ func (r *SubmissionRepo) CountToday() (int64, error) {
 
 func (r *SubmissionRepo) CountPending() (int64, error) {
 	var n int64
-	err := r.db.Model(&model.FormSubmission{}).Where("verify_status = ?", model.VerifyStatusPending).Count(&n).Error
+	err := r.db.Model(&model.FormSubmission{}).Where("verify_status = ? AND status <> ?", model.VerifyStatusPending, model.SubmissionStatusCanceled).Count(&n).Error
 	return n, err
 }
 
