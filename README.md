@@ -354,7 +354,7 @@ pnpm build                     # 1742 modules，无报错
 
 # 3) UI 自动化（需要本机 Edge/Chrome + 后端已启动）
 node scripts/ui-flow.mjs http://127.0.0.1:8070   # 后台建表单 → 员工端填写提交 → 落库校验 → 清理
-node scripts/shots.mjs  http://127.0.0.1:8070   # 输出 16 张页面截图（含核销台、系统设置、门店管理、导入弹窗）
+node scripts/shots.mjs  http://127.0.0.1:8070   # 输出 17 张页面截图（含核销台、系统设置、门店管理、导入弹窗）
 ```
 
 ---

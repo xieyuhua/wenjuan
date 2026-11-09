@@ -1,6 +1,6 @@
 <template>
   <div class="settings-page">
-    <el-card shadow="never" class="panel">
+    <el-card shadow="never" class="panel p-switch">
       <template #header>
         <div class="head">
           <b>功能开关</b>
@@ -22,7 +22,7 @@
       </div>
     </el-card>
 
-    <el-card shadow="never" class="panel">
+    <el-card shadow="never" class="panel p-verify">
       <template #header>
         <div class="head">
           <b>核销权限</b>
@@ -30,6 +30,7 @@
         </div>
       </template>
       <el-radio-group
+        class="mode-group"
         :model-value="app.verifyMode"
         :disabled="savingMode"
         @change="saveVerifyMode"
@@ -46,12 +47,12 @@
           <span class="text-light">不在名单内的角色只能核销自己提交的记录</span>
         </div>
         <el-select
+          class="role-select"
           :model-value="app.verifyRoles"
           multiple
           collapse-tags
           collapse-tags-tooltip
           :disabled="savingRoles"
-          style="width: 320px"
           placeholder="选择角色"
           @change="saveVerifyRoles"
         >
@@ -61,9 +62,9 @@
       <div class="mode-tip">{{ modeTip }}</div>
     </el-card>
 
-    <el-card shadow="never" class="panel">
+    <el-card shadow="never" class="panel p-basic">
       <template #header><b>基础信息</b></template>
-      <el-form label-position="top" style="max-width: 480px">
+      <el-form label-position="top">
         <el-form-item label="企业名称">
           <el-input v-model="companyName" maxlength="60" placeholder="显示在登录页与页脚" />
         </el-form-item>
@@ -71,19 +72,19 @@
       </el-form>
     </el-card>
 
-    <el-card shadow="never" class="panel">
+    <el-card shadow="never" class="panel p-wecom">
       <template #header><b>企业微信接入状态</b></template>
-      <el-descriptions :column="1" border size="small">
+      <el-descriptions :column="2" border size="small">
         <el-descriptions-item label="运行环境">{{ app.env === 'prod' ? '生产' : '开发' }}</el-descriptions-item>
         <el-descriptions-item label="企业微信登录">
           <el-tag size="small" :type="app.wecomEnabled ? 'success' : 'warning'">
             {{ app.wecomEnabled ? (app.mockLogin ? 'Mock 模式（未配置企业 ID）' : '已配置') : '未启用' }}
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="授权回调地址">
+        <el-descriptions-item label="授权回调地址" :span="2">
           <span class="mono">{{ callbackUrl }}</span>
         </el-descriptions-item>
-        <el-descriptions-item label="配置方式">
+        <el-descriptions-item label="配置方式" :span="2">
           在 <span class="mono">backend/configs/config.yaml</span> 的 <span class="mono">wecom</span> 段或环境变量
           <span class="mono">WECOM_CORP_ID / WECOM_AGENT_ID / WECOM_SECRET</span> 中设置
         </el-descriptions-item>
@@ -207,21 +208,60 @@ onMounted(async () => {
 <style scoped>
 .settings-page {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 14px;
-  max-width: 900px;
+  width: 100%;
+  align-items: start;
+}
+
+/* 铺满后的栅格分布：开关 / 核销各占整行，基础信息 5 栏 + 企微状态 7 栏 */
+.p-switch {
+  grid-column: span 12;
+}
+
+.p-verify {
+  grid-column: span 12;
+}
+
+.p-basic {
+  grid-column: span 5;
+}
+
+.p-wecom {
+  grid-column: span 7;
+}
+
+.panel :deep(.el-card__header) {
+  padding: 13px 18px;
+}
+
+.panel :deep(.el-card__body) {
+  padding: 16px 18px;
 }
 
 .head {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .switch-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: 1fr;
   gap: 10px;
+}
+
+@media (min-width: 700px) {
+  .switch-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .switch-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .switch-row {
@@ -232,6 +272,11 @@ onMounted(async () => {
   padding: 12px 14px;
   border: 1px solid #eef1f6;
   border-radius: 10px;
+  min-width: 0;
+}
+
+.s-info {
+  min-width: 0;
 }
 
 .s-label {
@@ -246,15 +291,33 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
+/* 五档核销按钮等宽铺满一行 */
+.mode-group {
+  display: flex;
+  width: 100%;
+}
+
+.mode-group :deep(.el-radio-button) {
+  flex: 1;
+  min-width: 0;
+}
+
+.mode-group :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 .role-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   margin-top: 14px;
   padding: 12px 14px;
   border: 1px solid #eef1f6;
   border-radius: 10px;
+  flex-wrap: wrap;
 }
 
 .role-label {
@@ -263,11 +326,23 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .role-label .text-light {
   font-weight: 400;
   font-size: 11px;
+}
+
+.role-select {
+  width: 100%;
+  max-width: 460px;
+  margin-left: auto;
+}
+
+.p-wecom :deep(.el-descriptions__label) {
+  white-space: nowrap;
+  width: 118px;
 }
 
 .mode-tip {
@@ -284,5 +359,25 @@ onMounted(async () => {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 12px;
   color: #475569;
+  word-break: break-all;
+}
+
+/* 窄屏：卡片依次铺满整行 */
+@media (max-width: 1200px) {
+  .p-basic,
+  .p-wecom {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 760px) {
+  .settings-page {
+    gap: 12px;
+  }
+
+  .role-select {
+    max-width: none;
+    margin-left: 0;
+  }
 }
 </style>
