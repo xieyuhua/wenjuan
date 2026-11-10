@@ -76,8 +76,8 @@ type realWeCom struct {
 	tokenExpire time.Time
 }
 
-func (w *realWeCom) Enabled() bool { return w.corpID != "" && w.secret != "" }
-func (w *realWeCom) Mock() bool    { return false }
+func (w *realWeCom) Enabled() bool  { return w.corpID != "" && w.secret != "" }
+func (w *realWeCom) Mock() bool     { return false }
 func (w *realWeCom) CorpID() string { return w.corpID }
 
 // AuthorizeURL 构造企业微信网页授权链接（snsapi_base 静默授权，可获取 userid）。
@@ -126,10 +126,10 @@ func (w *realWeCom) GetUserIDByCode(code string) (string, error) {
 	api := fmt.Sprintf("https://qyapi.weixin.qq.com/cgi-bin/auth/getuserinfo?access_token=%s&code=%s",
 		url.QueryEscape(token), url.QueryEscape(code))
 	var resp struct {
-		ErrCode  int    `json:"errcode"`
-		ErrMsg   string `json:"errmsg"`
-		UserID   string `json:"userid"`
-		OpenID   string `json:"openid"`
+		ErrCode int    `json:"errcode"`
+		ErrMsg  string `json:"errmsg"`
+		UserID  string `json:"userid"`
+		OpenID  string `json:"openid"`
 	}
 	if err := w.getJSON(api, &resp); err != nil {
 		return "", err
@@ -151,14 +151,14 @@ func (w *realWeCom) GetUser(userID string) (*WeComUser, error) {
 	api := fmt.Sprintf("https://qyapi.weixin.qq.com/cgi-bin/user/get?access_token=%s&userid=%s",
 		url.QueryEscape(token), url.QueryEscape(userID))
 	var resp struct {
-		ErrCode  int    `json:"errcode"`
-		ErrMsg   string `json:"errmsg"`
-		UserID   string `json:"userid"`
-		Name     string `json:"name"`
-		Mobile   string `json:"mobile"`
-		Email    string `json:"email"`
-		Avatar   string `json:"avatar"`
-		Position string `json:"position"`
+		ErrCode  int     `json:"errcode"`
+		ErrMsg   string  `json:"errmsg"`
+		UserID   string  `json:"userid"`
+		Name     string  `json:"name"`
+		Mobile   string  `json:"mobile"`
+		Email    string  `json:"email"`
+		Avatar   string  `json:"avatar"`
+		Position string  `json:"position"`
 		DeptIDs  []int64 `json:"department"`
 	}
 	if err := w.getJSON(api, &resp); err != nil {
@@ -180,8 +180,8 @@ func (w *realWeCom) GetDeptList() ([]WeComDept, error) {
 	}
 	api := fmt.Sprintf("https://qyapi.weixin.qq.com/cgi-bin/department/list?access_token=%s", url.QueryEscape(token))
 	var resp struct {
-		ErrCode     int `json:"errcode"`
-		ErrMsg      string `json:"errmsg"`
+		ErrCode    int    `json:"errcode"`
+		ErrMsg     string `json:"errmsg"`
 		Department []struct {
 			ID       int64  `json:"id"`
 			Name     string `json:"name"`
@@ -210,8 +210,8 @@ func (w *realWeCom) GetDeptUsers(deptID int64) ([]WeComUser, error) {
 	api := fmt.Sprintf("https://qyapi.weixin.qq.com/cgi-bin/user/simplelist?access_token=%s&department_id=%d&fetch_child=0",
 		url.QueryEscape(token), deptID)
 	var resp struct {
-		ErrCode int    `json:"errcode"`
-		ErrMsg  string `json:"errmsg"`
+		ErrCode  int    `json:"errcode"`
+		ErrMsg   string `json:"errmsg"`
 		UserList []struct {
 			UserID string `json:"userid"`
 			Name   string `json:"name"`
@@ -252,8 +252,8 @@ type mockWeCom struct {
 	mock map[string]*WeComUser
 }
 
-func (w *mockWeCom) Enabled() bool { return true }
-func (w *mockWeCom) Mock() bool    { return true }
+func (w *mockWeCom) Enabled() bool  { return true }
+func (w *mockWeCom) Mock() bool     { return true }
 func (w *mockWeCom) CorpID() string { return "mock-corp" }
 
 func (w *mockWeCom) AuthorizeURL(state, redirectURI string) string {

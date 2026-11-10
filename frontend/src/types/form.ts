@@ -1,0 +1,123 @@
+export interface FieldOption {
+  label: string
+  value: string
+}
+
+export interface FieldRules {
+  minLen?: number
+  maxLen?: number
+  min?: number
+  max?: number
+  regex?: string
+  message?: string
+  maxCount?: number
+}
+
+export interface FormField {
+  key: string
+  label: string
+  type: string
+  required: boolean
+  placeholder?: string
+  defaultValue?: any
+  options?: FieldOption[]
+  rules?: FieldRules
+  tip?: string
+  width?: 'full' | 'half'
+  showInList?: boolean
+  multiple?: boolean
+  sort?: number
+}
+
+export interface FormItem {
+  id: number
+  code: string
+  title: string
+  subtitle: string
+  type: 'collect' | 'verify' | string
+  description: string
+  iconUrl: string
+  iconBg: string
+  coverUrl: string
+  themeColor: string
+  badge: string
+  cardStyle: string
+  fields: FormField[] | null
+  status: number
+  needVerify: boolean
+  verifyMode: string
+  allowMultiple: boolean
+  maxSubmitPerUser: number
+  allowSelfView: boolean
+  allowExport: boolean
+  requireStore: boolean
+  adminOnly: boolean
+  scopeDeptIds: number[] | null
+  startAt: string | null
+  endAt: string | null
+  sort: number
+  createdAt: string
+  updatedAt: string
+  submissionCount?: number
+  mySubCount?: number
+  pendingCount?: number
+  // 卡片态
+  fieldCount?: number
+  canSubmit?: boolean
+  submitted?: boolean
+  submitHint?: string
+  stateText?: string
+}
+
+export interface Submission {
+  id: number
+  formId: number
+  formTitle: string
+  formType: string
+  employeeId: number
+  employeeName: string
+  employeeNo: string
+  mobile: string
+  deptId: number
+  deptPath: string
+  deptNames: string
+  deptLevel: number
+  deptL1: string
+  deptL2: string
+  deptL3: string
+  deptL4: string
+  deptL5: string
+  storeId: number
+  storeName: string
+  data: Record<string, any>
+  status: string
+  verifyStatus: string
+  verifyCode: string
+  verifyByName: string
+  verifyAt: string | null
+  verifyRemark: string
+  submitIp: string
+  source: string
+  remark: string
+  /** 作废留痕 */
+  cancelAt?: string | null
+  cancelById?: number
+  cancelByName?: string
+  cancelReason?: string
+  createdAt: string
+  /** 当前登录人能否核销（接口实时计算） */
+  canVerify?: boolean
+  verifyDeniedReason?: string
+  effectiveVerifyMode?: string
+}
+
+/** 核销档位：admin 仅后台 / self 本人 / peer 本人+同部门 / dept 本部门及下级 / all 全部可见范围 */
+export type VerifyMode = 'admin' | 'self' | 'peer' | 'dept' | 'all'
+
+/** 核销台可选表单 */
+export interface VerifyFormOption {
+  id: number
+  title: string
+  verifyMode: VerifyMode | string
+  pending: number
+}

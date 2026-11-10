@@ -85,18 +85,20 @@ wenjuan/
 │   ├── internal/
 │   │   ├── bootstrap/          依赖装配容器（DB + Repo + Service + Handler）
 │   │   ├── config/             配置解析与环境变量覆盖
-│   │   ├── database/           连接池（sqlite/mysql）、自动迁移、演示数据
-│   │   ├── model/              数据模型（部门/员工/门店/表单/提交/设置/日志/附件/工作台/插件模块/门店预约）
-│   │   ├── dto/                请求与响应结构体
-│   │   ├── repository/         数据访问层（只做 CRUD 与查询拼装）
-│   │   ├── service/            业务逻辑层（鉴权、表单、提交核销、导出、装修、企微、工作台、插件模块、通讯录同步任务、门店预约）
-│   │   ├── handler/            HTTP 层（参数绑定、调用 service、统一响应；plugin_gate.go 前缀 → 模块映射）
+│   │   ├── database/           连接、自动迁移；演示数据按业务拆 seed_*.go（部门/成员/门店/表单/提交/工作台/插件/预约）
+│   │   ├── model/              数据模型（部门/员工/门店/表单/提交/设置/日志/附件/工作台/插件模块/门店预约），一个业务一个文件
+│   │   ├── dto/                请求与响应结构体，按业务拆（auth/form/submission/store/org/import/setting/stats/log/workbench/plugin/booking）
+│   │   ├── repository/         数据访问层（只做 CRUD 与查询拼装），一个业务一个 *_repo.go，Repos 聚合适配器在 repository.go
+│   │   ├── service/            业务逻辑层（鉴权、表单、提交核销、导出、装修、企微、工作台、插件模块、通讯录同步任务、门店预约）；
+│   │   │                       导入导出按业务拆 import_{template,dept,store,member,check}.go，预约表格在 booking_excel.go
+│   │   ├── handler/            HTTP 层（参数绑定、调用 service、统一响应；plugin_gate.go 前缀 → 模块映射），一个业务一个 *_handler.go
 │   │   ├── middleware/         JWT 鉴权、角色校验、CORS、审计日志
-│   │   ├── router/             路由注册 + 生产环境托管前端静态资源
+│   │   ├── router/             路由注册，按业务拆 routes_{public,auth,admin,admin_*}.go；静态托管在 static.go
 │   │   └── pkg/                通用能力：apperr/response/jwtutil/pagination/formfield
 │   └── scripts/                smoke_api.ps1 / smoke_verify.ps1 / smoke_import.ps1 / smoke_sync.ps1 + gen_import_sample.py
 ├── frontend/                   Vue 3 H5 + 管理后台
-│   ├── src/api/                axios 封装与接口定义
+│   ├── src/api/                axios 封装（http.ts）与接口定义，按业务拆（auth/form/workbench/plugin + admin/*），index.ts 汇总
+│   ├── src/types/              类型定义按业务拆（auth/form/store/org/setting/workbench/plugin/booking/common）
 │   ├── src/stores/             Pinia（用户、装修与开关配置、可用插件模块）
 │   ├── src/router/             路由与权限守卫（含 meta.module 模块守卫）
 │   ├── src/layouts/            MobileLayout（底部 Tab）/ AdminLayout（侧边栏，按模块收敛）
