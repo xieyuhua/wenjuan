@@ -395,6 +395,51 @@
 
 ---
 
+### 2.14 外部预约（免登录公开接口）
+
+客户没有账号时用这一组接口，路径前缀 `/public/booking`，**不需要 token**；页面地址是 `/#/booking/guest`（前端路由 `meta.public = true`，守卫放行）。开关 `switch.booking_guest`（系统设置 → 外部预约）关闭后，除 `config` 外的接口统一 `40000 当前未开放外部预约，请联系门店工作人员`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/public/booking/config` | 页面初始化：`{ "enabled": true, "stores": [{ "id": 1, "code": "SH001", "name": "上海南京东路店", "city": "上海" }], "dates": ["2026-11-10", ...] }`（`dates` 为今天起 14 天） |
+| GET | `/public/booking/shifts` | 可预约时段，参数 `storeId`、`date`（`YYYY-MM-DD`）；返回与员工端一致（`id` / `startTime` / `endTime` / `capacity` / `booked` / `remain` / `slot`） |
+| POST | `/public/booking/orders` | 提交预约，body `{ "shiftId": 12, "name": "王女士", "mobile": "13900000009", "remark": "带老人" }` |
+| POST | `/public/booking/orders/mine` | 按手机号查自己的预约，body `{ "mobile": "13900000009" }`；每条含 `code` / `status` / `statusLabel` / `storeName` / `shiftDate` / `startTime` / `endTime` / `employeeName` / `mobile` / `canCancel` |
+| POST | `/public/booking/orders/:id/cancel` | 取消本人预约，body `{ "mobile": "13900000009", "reason": "" }`（手机号必须与预约一致，否则 `40300 只能取消本人手机号下的预约`） |
+
+下单成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "预约成功，请按时到店",
+  "data": {
+    "order": {
+      "id": 21,
+      "code": "YY26111036687",
+      "source": "guest",
+      "storeName": "上海南京东路店",
+      "shiftDate": "2026-11-11",
+      "startTime": "10:30",
+      "endTime": "11:30",
+      "employeeName": "王女士",
+      "mobile": "13900000009",
+      "status": "booked",
+      "statusLabel": "已预约"
+    }
+  }
+}
+```
+
+约束与错误：
+
+- 姓名 2–20 字，否则 `40000 请填写 2-20 个字的姓名`；手机号必须 `1[3-9]xxxxxxxxx`，否则 `40000 手机号格式不正确`
+- 同一手机号同一时段不能重复预约：`40900 该手机号已预约该时段，请勿重复提交`
+- 限流：同一手机号每秒 1 次 / 每分钟 5 次，同一 IP 每分钟 20 次提交、30 次查询，超限 `42900 操作过于频繁，请稍后再试`
+- 外部预约落库为 `source = guest`、`employeeId = 0`、`employeeName` 为客户填的姓名；后台「预约记录」按 `source` 区分（`employee` / `guest`），取消操作人记为「外部预约-138****2222」
+
+---
+
 ## 3. 管理端（`/admin/*`，需 admin 及以上）
 
 ### 3.1 仪表盘统计
@@ -587,6 +632,7 @@ Excel 结构：
 | `booking_checkin` | 是否允许员工端确认到店（布尔，默认 `true`） |
 | `booking_mode` | 确认到店档位：`self` 仅本人 / `store` 本人或同门店员工 / `admin` 仅后台 |
 | `booking_view` | 员工端「我的预约」数据范围：`self` 只看自己的 / `store` 含同门店同事 |
+| `booking_guest` | 是否开放外部预约（布尔，默认 `true`）；关闭后 `/public/booking/*` 除 `config` 外一律 `40000 当前未开放外部预约，请联系门店工作人员` |
 
 `GET/PUT /admin/settings` 与 `GET /public/config` 响应额外返回 `verifyMode`（当前生效的全局核销档位）与 `verifyRoles`（角色名单数组）、`bookingConfirm`（确认到店档位）、`bookingView`（预约查看范围），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局，取值同样为 `admin|self|peer|dept|all`）。表单档与角色档同时生效、只能更严格，两者都允许才能核销；后台账号（`manager` 及以上）在自己数据范围内不受角色名单限制。
 
@@ -816,13 +862,15 @@ Sheet 与表头：
 | GET | `/admin/booking/shifts/template` | 下载排班导入模板（`排班` Sheet，含 3 行示例，示例行门店编码为 `SAMPLE`，导入时自动跳过） |
 | POST | `/admin/booking/shifts/import` | 表格导入，`multipart/form-data` 字段名 `file`（≤10MB）；返回 `{ total, created, unchanged, failed, durationMs, errors: [{ row, storeCode, date, slot, message }] }`；同门店同日同时段已存在计入 `unchanged`（不覆盖 `booked`），单次上限 2000 行 |
 | GET | `/admin/booking/shifts/export` | 导出排班，支持与列表相同的筛选参数（`storeId` / `dateFrom` / `dateTo` / `status`），最多 5000 行；表头与模板同构，末尾多「已预约 / 剩余」两列 |
-| GET | `/admin/booking/orders` | 预约记录，参数 `storeId`、`shiftId`、`status`、`dateFrom` / `dateTo`、`keyword`（预约码 / 姓名 / 工号 / 手机号）+ 分页 |
+| GET | `/admin/booking/orders` | 预约记录，参数 `storeId`、`shiftId`、`status`、`source`（`employee` 员工预约 / `guest` 外部预约）、`dateFrom` / `dateTo`、`keyword`（预约码 / 姓名 / 工号 / 手机号）+ 分页；每条含 `source` 与 `employeeName` / `mobile` |
 | POST | `/admin/booking/orders/:id/confirm` | 确认预约（`booked` → `confirmed`） |
 | POST | `/admin/booking/orders/:id/done` | 标记到店完成（`confirmed` → `done`） |
 | POST | `/admin/booking/orders/:id/cancel` | 后台取消，body `{ "reason": "门店临时闭店" }`，写 `cancelAt` / `cancelReason` / `operatorName` |
 | GET | `/admin/booking/stats` | 预约统计（按状态 / 门店 / 日期汇总） |
 
 **状态流转**：`booked`（已预约）→ `confirmed`（已确认）→ `done`（已完成）；`canceled`（已取消）可由员工本人或后台发起。预约单号 `code` 形如 `YY26111012345`（`YY` + `yyMMdd` + 5 位随机数，唯一），排班上的 `booked` 名额随预约 / 取消自动增减。
+
+**来源（`source`）**：`employee` = 员工预约（登录后在 `/#/booking` 下单，自动带姓名 / 工号 / 手机号），`guest` = 外部预约（免登录，见 [2.14 外部预约](#214-外部预约免登录公开接口)，`employeeId` 为 `0`、姓名与手机号由客户填写）。两类预约共用同一张表和同一套名额扣减逻辑，后台「预约记录」用 `source` 区分并支持按来源筛选。
 
 ---
 

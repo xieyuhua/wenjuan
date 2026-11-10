@@ -54,6 +54,13 @@ const router = createRouter({
         { path: 'logs', name: 'admin-logs', component: () => import('@/views/admin/Logs.vue'), meta: { title: '操作日志' } }
       ]
     },
+    // 外部预约（免登录）：客户自己打开这个地址，填姓名 + 手机号即可预约 / 查自己的预约
+    {
+      path: '/booking/guest',
+      name: 'guest-booking',
+      component: () => import('@/views/GuestBooking.vue'),
+      meta: { title: '门店预约', public: true }
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' }
   ],
   scrollBehavior: () => ({ top: 0 })
@@ -62,7 +69,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const user = useUserStore()
   const app = useAppStore()
-  const isPublic = to.name === 'login' || to.name === 'auth-callback'
+  const isPublic = to.name === 'login' || to.name === 'auth-callback' || to.meta.public === true
 
   if (isPublic) return true
 

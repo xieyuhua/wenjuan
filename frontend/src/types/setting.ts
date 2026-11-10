@@ -23,4 +23,6 @@ export interface Switches {
   verify: boolean
   register: boolean
   orgSync: boolean
+  bookingCheckin?: boolean
+  bookingGuest?: boolean
 }

@@ -26,6 +26,8 @@ type BookingOrderFilter struct {
 	StoreID    uint64
 	ShiftID    uint64
 	EmployeeID uint64
+	Source     string
+	Mobile     string
 	Status     string
 	DateFrom   string
 	DateTo     string
@@ -134,6 +136,12 @@ func (r *BookingRepo) Orders(f BookingOrderFilter) ([]model.BookingOrder, int64,
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}
+	if f.Source != "" {
+		q = q.Where("source = ?", f.Source)
+	}
+	if f.Mobile != "" {
+		q = q.Where("mobile = ?", f.Mobile)
+	}
 	if f.DateFrom != "" {
 		q = q.Where("shift_date >= ?", f.DateFrom)
 	}
@@ -170,6 +178,17 @@ func (r *BookingRepo) SaveOrder(o *model.BookingOrder) error { return r.db.Save(
 func (r *BookingRepo) ActiveOrder(shiftID, employeeID uint64) (*model.BookingOrder, error) {
 	var o model.BookingOrder
 	err := r.db.Where("shift_id = ? AND employee_id = ? AND status IN ?", shiftID, employeeID,
+		[]string{model.BookingStatusBooked, model.BookingStatusConfirmed}).First(&o).Error
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+// ActiveGuestOrder 同一手机号在同一时段的有效预约（外部预约防重复）
+func (r *BookingRepo) ActiveGuestOrder(shiftID uint64, mobile string) (*model.BookingOrder, error) {
+	var o model.BookingOrder
+	err := r.db.Where("shift_id = ? AND mobile = ? AND status IN ?", shiftID, mobile,
 		[]string{model.BookingStatusBooked, model.BookingStatusConfirmed}).First(&o).Error
 	if err != nil {
 		return nil, err

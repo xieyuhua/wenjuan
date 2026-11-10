@@ -35,6 +35,7 @@ const (
 	SwitchBookingView    = "switch.booking_view"    // 门店预约：移动端可查看范围（self 仅本人 / store 同门店）
 	SwitchBookingCheckin = "switch.booking_checkin" // 门店预约：允许移动端确认到店
 	SwitchBookingMode    = "switch.booking_mode"    // 门店预约：确认到店权限档位（self 本人 / store 同门店员工 / admin 仅后台）
+	SwitchBookingGuest   = "switch.booking_guest"   // 门店预约：开放外部预约（免登录，填姓名 + 手机号即可）
 )
 
 // 门店预约「确认到店」档位
@@ -126,6 +127,7 @@ func (s *SettingService) Switches() map[string]bool {
 		"register":       s.Bool(SwitchRegister, false),
 		"orgSync":        s.Bool(SwitchOrgSync, true),
 		"bookingCheckin": s.Bool(SwitchBookingCheckin, true),
+		"bookingGuest":   s.Bool(SwitchBookingGuest, true),
 	}
 }
 
@@ -205,6 +207,11 @@ func (s *SettingService) BookingConfirmMode() string {
 	}
 }
 
+// BookingGuestEnabled 是否开放外部预约（免登录，填姓名 + 手机号即可）。
+func (s *SettingService) BookingGuestEnabled() bool {
+	return s.Bool(SwitchBookingGuest, true)
+}
+
 // Appearance 返回装修配置。
 func (s *SettingService) Appearance() dto.Appearance {
 	return dto.Appearance{
@@ -279,6 +286,7 @@ func defaults() []model.Setting {
 		{Group: GroupSwitch, Key: SwitchBookingView, Value: BookingViewSelf, ValueType: "string", Remark: "门店预约移动端查看范围：self 仅本人 / store 同门店"},
 		{Group: GroupSwitch, Key: SwitchBookingCheckin, Value: boolT, ValueType: "bool", Remark: "门店预约允许移动端确认到店"},
 		{Group: GroupSwitch, Key: SwitchBookingMode, Value: BookingConfirmSelf, ValueType: "string", Remark: "门店预约确认到店档位：self 本人 / store 同门店员工 / admin 仅后台"},
+		{Group: GroupSwitch, Key: SwitchBookingGuest, Value: boolT, ValueType: "bool", Remark: "门店预约开放外部预约（免登录，填姓名 + 手机号即可）"},
 
 		{Group: GroupAppearance, Key: "appearance.site_name", Value: "企业内部表单中心", Remark: "站点名称"},
 		{Group: GroupAppearance, Key: "appearance.logo_url", Value: "", Remark: "站点 Logo"},

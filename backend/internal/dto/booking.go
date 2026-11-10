@@ -47,6 +47,7 @@ type BookingOrderQuery struct {
 	StoreID  uint64 `form:"storeId"`
 	ShiftID  uint64 `form:"shiftId"`
 	Status   string `form:"status"`
+	Source   string `form:"source"`
 	DateFrom string `form:"dateFrom"`
 	DateTo   string `form:"dateTo"`
 	Keyword  string `form:"keyword"`
@@ -62,6 +63,25 @@ type BookingCreateReq struct {
 // BookingCancelReq 取消预约
 type BookingCancelReq struct {
 	Reason string `json:"reason"`
+}
+
+// GuestBookingReq 外部预约（免登录）下单：只要姓名 + 手机号
+type GuestBookingReq struct {
+	ShiftID uint64 `json:"shiftId" binding:"required"`
+	Name    string `json:"name"`
+	Mobile  string `json:"mobile"`
+	Remark  string `json:"remark" binding:"max=100"`
+}
+
+// GuestQueryReq 外部预约：按手机号查自己的预约
+type GuestQueryReq struct {
+	Mobile string `json:"mobile"`
+}
+
+// GuestCancelReq 外部预约：取消自己的预约
+type GuestCancelReq struct {
+	Mobile string `json:"mobile"`
+	Reason string `json:"reason" binding:"max=100"`
 }
 
 // ShiftImportRow 排班导入的问题行

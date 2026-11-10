@@ -244,6 +244,7 @@ const switchDefs = [
   { key: 'switch.export', name: 'export', label: '导出功能', desc: '允许导出提交数据（Excel，含组织层级）' },
   { key: 'switch.verify', name: 'verify', label: '核销功能', desc: '关闭后无法核销 / 驳回记录' },
   { key: 'switch.booking_checkin', name: 'bookingCheckin', label: '移动端确认到店', desc: '关闭后门店预约只能在后台标记到店' },
+  { key: 'switch.booking_guest', name: 'bookingGuest', label: '外部预约', desc: '开启后客户可用免登录链接填姓名 + 手机号预约' },
   { key: 'switch.org_sync', name: 'orgSync', label: '企微通讯录同步', desc: '允许从企业微信同步部门与成员' },
   { key: 'switch.register', name: 'register', label: '员工自主注册', desc: '开启后允许员工自行注册账号' }
 ]

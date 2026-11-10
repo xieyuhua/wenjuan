@@ -13,6 +13,12 @@ const (
 	BookingStatusCanceled  = "canceled"  // 已取消
 )
 
+// 预约来源
+const (
+	BookingSourceEmployee = "employee" // 员工预约：登录后从工作台入口下单
+	BookingSourceGuest    = "guest"    // 外部预约：免登录，填姓名 + 手机号下单
+)
+
 // BookingShift 门店排班（一个可预约时段）
 type BookingShift struct {
 	ID        uint64    `gorm:"primaryKey" json:"id"`
@@ -52,6 +58,7 @@ func (s *BookingShift) Slot() string { return s.StartTime + "-" + s.EndTime }
 type BookingOrder struct {
 	ID           uint64     `gorm:"primaryKey" json:"id"`
 	Code         string     `gorm:"size:32;uniqueIndex" json:"code"`
+	Source       string     `gorm:"size:16;index;default:'employee'" json:"source"` // employee / guest
 	ShiftID      uint64     `gorm:"index" json:"shiftId"`
 	StoreID      uint64     `gorm:"index" json:"storeId"`
 	StoreCode    string     `gorm:"size:32" json:"storeCode"`
@@ -93,3 +100,14 @@ func (o *BookingOrder) StatusText() string {
 
 // Slot 时段展示文本
 func (o *BookingOrder) Slot() string { return o.StartTime + "-" + o.EndTime }
+
+// IsGuest 是否外部（免登录）预约
+func (o *BookingOrder) IsGuest() bool { return o.Source == BookingSourceGuest }
+
+// SourceText 来源中文
+func (o *BookingOrder) SourceText() string {
+	if o.IsGuest() {
+		return "外部预约"
+	}
+	return "员工预约"
+}

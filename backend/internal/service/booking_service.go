@@ -286,6 +286,7 @@ func (s *BookingService) Book(emp *model.Employee, req dto.BookingCreateReq) (*m
 		return nil, apperr.Conflict("该时段名额已满，请选择其他时段")
 	}
 	order := &model.BookingOrder{
+		Source:  model.BookingSourceEmployee,
 		ShiftID: sh.ID, StoreID: sh.StoreID, StoreCode: sh.StoreCode, StoreName: sh.StoreName,
 		ShiftDate: sh.ShiftDate, StartTime: sh.StartTime, EndTime: sh.EndTime,
 		EmployeeID: emp.ID, EmployeeName: emp.Name, EmployeeNo: empNoOf(*emp), Mobile: emp.Mobile,
@@ -531,6 +532,7 @@ func (s *BookingService) AdminOrders(q dto.BookingOrderQuery) ([]model.BookingOr
 	q.Normalize()
 	f := repository.BookingOrderFilter{
 		StoreID: q.StoreID, ShiftID: q.ShiftID, Status: strings.TrimSpace(q.Status),
+		Source:   strings.TrimSpace(q.Source),
 		DateFrom: strings.TrimSpace(q.DateFrom), DateTo: strings.TrimSpace(q.DateTo),
 		Keyword: strings.TrimSpace(q.Keyword), Page: q.Page, PageSize: q.PageSize,
 	}

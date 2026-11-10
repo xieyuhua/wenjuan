@@ -58,7 +58,8 @@ func seedBooking(db *gorm.DB) error {
 			First(&sh).Error; err == nil {
 			code := fmt.Sprintf("YY%s30001", now.Format("060102"))
 			order := model.BookingOrder{
-				Code: code, ShiftID: sh.ID, StoreID: sh.StoreID, StoreCode: sh.StoreCode, StoreName: sh.StoreName,
+				Code: code, Source: model.BookingSourceEmployee,
+				ShiftID: sh.ID, StoreID: sh.StoreID, StoreCode: sh.StoreCode, StoreName: sh.StoreName,
 				ShiftDate: sh.ShiftDate, StartTime: sh.StartTime, EndTime: sh.EndTime,
 				EmployeeID: emp.ID, EmployeeName: emp.Name, EmployeeNo: emp.EmployeeNo, Mobile: emp.Mobile,
 				Status: model.BookingStatusBooked, Remark: "演示预约：到店办理业务",
@@ -67,6 +68,23 @@ func seedBooking(db *gorm.DB) error {
 				_ = db.Model(&model.BookingShift{}).Where("id = ?", sh.ID).
 					UpdateColumn("booked", gorm.Expr("booked + 1")).Error
 			}
+		}
+	}
+
+	// 演示预约：外部客户（免登录，手机号 13900000009）预约明天上海南京东路店 10:30-11:30
+	var guestShift model.BookingShift
+	if err := db.Where("store_code = ? AND shift_date = ? AND start_time = ?", "SH001",
+		now.AddDate(0, 0, 1).Format("2006-01-02"), "10:30").First(&guestShift).Error; err == nil {
+		guestOrder := model.BookingOrder{
+			Code: fmt.Sprintf("YY%s30002", now.Format("060102")), Source: model.BookingSourceGuest,
+			ShiftID: guestShift.ID, StoreID: guestShift.StoreID, StoreCode: guestShift.StoreCode, StoreName: guestShift.StoreName,
+			ShiftDate: guestShift.ShiftDate, StartTime: guestShift.StartTime, EndTime: guestShift.EndTime,
+			EmployeeID: 0, EmployeeName: "王女士", EmployeeNo: "", Mobile: "13900000009",
+			Status: model.BookingStatusBooked, Remark: "演示预约：外部客户到店咨询",
+		}
+		if err := db.Create(&guestOrder).Error; err == nil {
+			_ = db.Model(&model.BookingShift{}).Where("id = ?", guestShift.ID).
+				UpdateColumn("booked", gorm.Expr("booked + 1")).Error
 		}
 	}
 	log.Printf("[seed] 已写入门店排班：%d 个时段", len(shifts))

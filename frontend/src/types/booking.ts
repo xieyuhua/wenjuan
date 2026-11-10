@@ -25,6 +25,8 @@ export interface BookingShift {
 export interface BookingOrder {
   id: number
   code: string
+  /** employee 员工预约 / guest 外部预约（免登录手机号） */
+  source?: 'employee' | 'guest' | string
   shiftId: number
   storeId: number
   storeCode: string

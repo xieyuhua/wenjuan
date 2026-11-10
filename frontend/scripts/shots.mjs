@@ -152,6 +152,8 @@ async function main() {
   await shot('22-admin-booking-shifts', '/admin/booking/shifts', { token: admin.token, width: 1440, height: 1000, mobile: false })
   await shot('23-admin-booking-orders', '/admin/booking/orders', { token: admin.token, width: 1440, height: 1000, mobile: false })
   await shot('24-booking', '/booking', { token: emp.token })
+  // 外部预约（免登录）：客户自己打开这个地址，填姓名 + 手机号即可预约 / 查自己的预约
+  await shot('25-guest-booking', '/booking/guest')
 
   if (errors.length) {
     console.log('--- console errors ---')

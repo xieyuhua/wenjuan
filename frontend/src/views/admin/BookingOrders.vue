@@ -40,6 +40,10 @@
       <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 130px" @change="load(1)">
         <el-option v-for="s in STATUS" :key="s.value" :label="s.label" :value="s.value" />
       </el-select>
+      <el-select v-model="query.source" placeholder="全部来源" clearable style="width: 132px" @change="load(1)">
+        <el-option label="员工预约" value="employee" />
+        <el-option label="外部预约" value="guest" />
+      </el-select>
       <el-date-picker
         v-model="range"
         type="daterange"
@@ -50,10 +54,18 @@
         @change="load(1)"
       />
       <el-button type="primary" plain @click="load(1)">查询</el-button>
+      <el-button plain @click="copyGuestLink">外部预约链接</el-button>
     </div>
 
     <el-table v-col-resize="'admin-booking-orders'" v-loading="loading" :data="list" stripe>
       <el-table-column prop="code" label="预约号" width="140" />
+      <el-table-column label="来源" width="92">
+        <template #default="{ row }">
+          <span class="src" :class="row.source === 'guest' ? 'src-guest' : 'src-emp'">
+            {{ row.source === 'guest' ? '外部' : '员工' }}
+          </span>
+        </template>
+      </el-table-column>
       <el-table-column prop="storeName" label="门店" min-width="140" show-overflow-tooltip />
       <el-table-column label="预约时段" width="200">
         <template #default="{ row }">{{ row.shiftDate }} {{ row.startTime }}-{{ row.endTime }}</template>
@@ -131,6 +143,7 @@ const query = reactive({
   keyword: '',
   storeId: undefined as number | undefined,
   status: undefined as string | undefined,
+  source: undefined as string | undefined,
   page: 1,
   pageSize: 20
 })
@@ -159,6 +172,7 @@ async function load(page?: number) {
     const params: Record<string, any> = { page: query.page, pageSize: query.pageSize, keyword: query.keyword }
     if (query.storeId) params.storeId = query.storeId
     if (query.status) params.status = query.status
+    if (query.source) params.source = query.source
     if (range.value?.length === 2) {
       params.dateFrom = range.value[0]
       params.dateTo = range.value[1]
@@ -171,8 +185,7 @@ async function load(page?: number) {
   }
 }
 
-async function confirm(row: BookingOrder) {
-  await adminApi.confirmBookingOrder(row.id)
+async function confirm(row: BookingOrder) {  await adminApi.confirmBookingOrder(row.id)
   ElMessage.success('已确认该预约')
   await Promise.all([load(), loadStats()])
 }
@@ -199,8 +212,18 @@ async function cancel(row: BookingOrder) {
   }
 }
 
-onMounted(async () => {
-  await loadStores()
+/** 复制外部预约（免登录）入口地址，可发给客户或贴到公众号 */
+async function copyGuestLink() {
+  const url = `${window.location.origin}/#/booking/guest`
+  try {
+    await navigator.clipboard.writeText(url)
+    ElMessage.success(`外部预约链接已复制：${url}`)
+  } catch {
+    ElMessage.info(`外部预约链接：${url}`)
+  }
+}
+
+onMounted(async () => {  await loadStores()
   await Promise.all([load(1), loadStats()])
 })
 </script>
@@ -219,6 +242,9 @@ onMounted(async () => {
 .who-sub { font-size: 11.5px; color: #94a3b8; }
 .muted { color: #94a3b8; font-size: 12px; }
 .chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.src { font-size: 11.5px; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.src-emp { background: #eff6ff; color: #2563eb; }
+.src-guest { background: #fff7ed; color: #c2410c; }
 .chip-booked { background: #eff6ff; color: #2563eb; }
 .chip-confirmed { background: #ecfdf5; color: #16a34a; }
 .chip-done { background: #f1f5f9; color: #64748b; }
