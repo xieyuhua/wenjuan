@@ -25,11 +25,26 @@ func New(app *bootstrap.App) *gin.Engine {
 	r.MaxMultipartMemory = 16 << 20
 	r.Use(gin.Logger(), gin.Recovery(), middleware.CORS())
 
+	base := strings.TrimRight(cfg.App.BasePath, "/")
+
+	// 静态资源缓存策略：带 hash 的 assets 长缓存；入口 HTML 不缓存。
+	// 否则发版后仍开着旧页面的客户端会拿着旧 index.html 去加载已被删除的 chunk，表现为「页面内容区空白」
+	r.Use(func(c *gin.Context) {
+		p := c.Request.URL.Path
+		switch {
+		case strings.HasPrefix(p, "/assets/"):
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		case !strings.HasPrefix(p, base) && !strings.HasPrefix(p, "/uploads"):
+			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+			c.Header("Pragma", "no-cache")
+		}
+		c.Next()
+	})
+
 	// 静态资源：上传的图片
 	r.Static("/uploads", cfg.App.UploadDir)
 
 	h := app.Handlers
-	base := strings.TrimRight(cfg.App.BasePath, "/")
 
 	health := func(c *gin.Context) {
 		response.OK(c, gin.H{"status": "ok", "env": cfg.App.Env, "db": cfg.Database.Driver,
@@ -50,11 +65,14 @@ func New(app *bootstrap.App) *gin.Engine {
 
 	// ---------- 登录后（企业微信 H5 + 外部网页共用） ----------
 	auth := api.Group("")
-	auth.Use(middleware.Auth(app.JWT, app.Repos))
+	auth.Use(middleware.Auth(app.JWT, app.Repos), h.Plugin.Gate())
 	{
 		auth.GET("/auth/me", h.Auth.Me)
 		auth.POST("/auth/logout", h.Auth.Logout)
 		auth.PUT("/auth/password", h.Auth.ChangePassword)
+
+		// 当前登录人可用的插件模块（表单中心 / 后续新插件）
+		auth.GET("/plugins", h.Plugin.Modules)
 
 		// 表单：我的待办列表 / 详情
 		auth.GET("/forms", h.Form.Cards)
@@ -76,15 +94,30 @@ func New(app *bootstrap.App) *gin.Engine {
 		auth.GET("/verify/forms", h.Submission.VerifyForms)
 		auth.GET("/verify/records", h.Submission.VerifyDesk)
 
+		// 工作台（首页）：分类 + 入口；打开入口时在地址后追加授权参数
+		auth.GET("/workbench", h.Workbench.Boards)
+		auth.POST("/workbench/apps/:id/open", h.Workbench.Open)
+
+		// 门店预约（插件 booking）：员工端
+		auth.GET("/booking/stores", h.Booking.Stores)
+		auth.GET("/booking/shifts", h.Booking.Shifts)
+		auth.GET("/booking/orders/mine", h.Booking.MyOrders)
+		auth.POST("/booking/orders", h.Booking.Create)
+		auth.POST("/booking/orders/:id/cancel", h.Booking.CancelMine)
+
 		// 图片上传（表单图标/图片字段）
 		auth.POST("/upload", h.Upload.Upload)
 	}
 
 	// ---------- 后台管理 ----------
 	admin := api.Group("/admin")
-	admin.Use(middleware.Auth(app.JWT, app.Repos), middleware.RequireAdmin(), middleware.Audit(app.Repos))
+	admin.Use(middleware.Auth(app.JWT, app.Repos), middleware.RequireAdmin(), h.Plugin.Gate(), middleware.Audit(app.Repos))
 	{
 		admin.GET("/stats", h.Submission.Stats)
+
+		// 插件模块管理（分模块呈现，配置可见范围：组织架构 / 部门 / 工号）
+		admin.GET("/plugins", h.Plugin.AdminList)
+		admin.PUT("/plugins/:id", h.Plugin.Update)
 
 		// 表单定义 + 装修
 		admin.GET("/form-field-types", h.Form.FieldTypes)
@@ -131,6 +164,7 @@ func New(app *bootstrap.App) *gin.Engine {
 		admin.DELETE("/org/employees/:id", h.Org.DeleteEmployee)
 		admin.POST("/org/employees/:id/reset-password", h.Org.ResetPassword)
 		admin.POST("/org/sync", h.Org.Sync)
+		admin.GET("/org/sync/progress", h.Org.SyncProgress)
 
 		// 设置 / 装修 / 日志
 		admin.GET("/settings", h.Setting.All)
@@ -138,6 +172,29 @@ func New(app *bootstrap.App) *gin.Engine {
 		admin.PUT("/settings/switch", h.Setting.UpdateSwitch)
 		admin.PUT("/settings/appearance", h.Setting.UpdateAppearance)
 		admin.GET("/logs", h.Log.List)
+
+		// 工作台维护（分类 + 入口 + 拖动排序）
+		admin.GET("/workbench", h.Workbench.AdminList)
+		admin.POST("/workbench/categories", h.Workbench.CreateCategory)
+		admin.PUT("/workbench/categories/:id", h.Workbench.UpdateCategory)
+		admin.DELETE("/workbench/categories/:id", h.Workbench.DeleteCategory)
+		admin.PUT("/workbench/sort/categories", h.Workbench.SortCategories)
+		admin.POST("/workbench/apps", h.Workbench.CreateApp)
+		admin.PUT("/workbench/apps/:id", h.Workbench.UpdateApp)
+		admin.DELETE("/workbench/apps/:id", h.Workbench.DeleteApp)
+		admin.PUT("/workbench/sort/apps", h.Workbench.SortApps)
+
+		// 门店预约（插件 booking）：排班与预约管理
+		admin.GET("/booking/shifts", h.Booking.AdminShifts)
+		admin.POST("/booking/shifts", h.Booking.CreateShift)
+		admin.POST("/booking/shifts/bulk", h.Booking.BulkCreate)
+		admin.PUT("/booking/shifts/:id", h.Booking.UpdateShift)
+		admin.DELETE("/booking/shifts/:id", h.Booking.DeleteShift)
+		admin.GET("/booking/orders", h.Booking.AdminOrders)
+		admin.POST("/booking/orders/:id/confirm", h.Booking.Confirm)
+		admin.POST("/booking/orders/:id/done", h.Booking.Done)
+		admin.POST("/booking/orders/:id/cancel", h.Booking.Cancel)
+		admin.GET("/booking/stats", h.Booking.Stats)
 	}
 
 	// ---------- 托管前端静态文件（存在 ./web 即生效，单端口即可访问前后端） ----------
@@ -149,6 +206,12 @@ func New(app *bootstrap.App) *gin.Engine {
 				path := c.Request.URL.Path
 				if strings.HasPrefix(path, base) || strings.HasPrefix(path, "/uploads") {
 					response.Fail(c, apperr.NotFound("接口不存在"))
+					return
+				}
+				// 静态资源缺失必须返回 404：否则浏览器把 index.html(html) 当成 js/css 解析，
+				// 发版后仍开着旧页面的客户端会「页面空白/内容区为空」且没有任何提示
+				if strings.HasPrefix(path, "/assets/") {
+					c.String(404, "asset not found")
 					return
 				}
 				c.File(filepath.Join(dir, "index.html"))

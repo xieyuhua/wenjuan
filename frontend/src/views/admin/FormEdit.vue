@@ -332,9 +332,13 @@
                     <el-icon><Delete /></el-icon>
                   </el-button>
                 </div>
-                <el-button size="small" plain :icon="Plus" @click="editing.options.push({ label: '', value: '' })">
-                  添加选项
-                </el-button>
+                <div class="opt-actions">
+                  <el-button size="small" plain :icon="Plus" @click="editing.options.push({ label: '', value: '' })">
+                    添加选项
+                  </el-button>
+                  <el-button size="small" plain :icon="DocumentAdd" @click="openBulk">批量添加</el-button>
+                  <span class="opt-tip">支持批量粘贴：一行一个（可用「名称=值」指定值）</span>
+                </div>
               </div>
             </el-form-item>
           </el-col>
@@ -367,6 +371,26 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="bulkVisible" title="批量添加选项" width="480px" align-center>
+      <p class="bulk-hint">
+        一行一个选项，例如：<br />
+        <code>红色</code>、<code>蓝色</code>（值默认取名称）<br />
+        需要自定义值时用等号：<code>红色=red</code>
+      </p>
+      <el-input
+        v-model="bulkText"
+        type="textarea"
+        :rows="8"
+        placeholder="红色&#10;蓝色=blue&#10;绿色"
+      />
+      <div class="bulk-count">识别到 {{ bulkParsed.length }} 个选项</div>
+      <template #footer>
+        <el-button @click="bulkVisible = false">取消</el-button>
+        <el-button @click="applyBulk(false)">追加</el-button>
+        <el-button type="primary" @click="applyBulk(true)">覆盖当前选项</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="previewVisible" title="手机端预览" width="380px" align-center>
       <div class="mini-phone" style="margin: 0 auto">
         <div class="mini-head" :style="{ background: form.themeColor || 'var(--theme-color)' }">
@@ -392,7 +416,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, Plus, Delete, Top, Bottom } from '@element-plus/icons-vue'
+import { ArrowLeft, Plus, Delete, Top, Bottom, DocumentAdd } from '@element-plus/icons-vue'
 import FieldsRenderer from '@/components/FieldsRenderer.vue'
 import { adminApi, formApi } from '@/api'
 import { FIELD_TYPE_LABELS, isOptionType, initModel } from '@/utils/form'
@@ -531,11 +555,61 @@ function confirmField() {
   fieldDialog.value = false
 }
 
-function removeField(idx: number) {
-  form.fields.splice(idx, 1)
+/* ---------------- 批量添加选项 ---------------- */
+const bulkVisible = ref(false)
+const bulkText = ref('')
+
+// 解析粘贴内容：一行一个选项；支持「名称=值」，自动去掉行首序号/项目符号
+const bulkParsed = computed<{ label: string; value: string }[]>(() => {
+  const out: { label: string; value: string }[] = []
+  const seen = new Set<string>()
+  for (const raw of bulkText.value.split(/\r?\n/)) {
+    let line = raw.trim()
+    if (!line) continue
+    line = line.replace(/^(\d+[.、)]|[-*·•])\s*/, '').trim()
+    if (!line) continue
+    const m = line.match(/^(.*?)\s*[=:：]\s*(.+)$/)
+    const label = (m ? m[1] : line).trim()
+    const value = (m ? m[2] : line).trim()
+    if (!label) continue
+    const dedupeKey = value || label
+    if (seen.has(dedupeKey)) continue
+    seen.add(dedupeKey)
+    out.push({ label, value: value || label })
+  }
+  return out
+})
+
+function openBulk() {
+  bulkText.value = ''
+  bulkVisible.value = true
 }
 
-function move(idx: number, dir: number) {
+function applyBulk(replace: boolean) {
+  const list = bulkParsed.value
+  if (!list.length) {
+    ElMessage.warning('没有识别到选项，请一行写一个')
+    return
+  }
+  if (replace) {
+    editing.options = list
+  } else {
+    const exists = new Set((editing.options || []).map((o: any) => (o.value || o.label || '').trim()))
+    const merged = [...(editing.options || [])]
+    for (const it of list) {
+      if (exists.has(it.value)) continue
+      exists.add(it.value)
+      merged.push(it)
+    }
+    editing.options = merged
+  }
+  bulkVisible.value = false
+  ElMessage.success(`已${replace ? '覆盖为' : '追加'} ${list.length} 个选项`)
+}
+
+function removeField(idx: number) {
+  form.fields.splice(idx, 1)
+}function move(idx: number, dir: number) {
   const target = idx + dir
   if (target < 0 || target >= form.fields.length) return
   const arr = form.fields
@@ -760,6 +834,38 @@ onMounted(async () => {
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+.opt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.opt-tip {
+  font-size: 12px;
+  color: var(--text-3, #94a3b8);
+}
+
+.bulk-hint {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.bulk-hint code {
+  background: #f1f5f9;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: #334155;
+}
+
+.bulk-count {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: #1677ff;
 }
 
 .col-side {

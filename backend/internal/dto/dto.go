@@ -323,3 +323,185 @@ type LogQuery struct {
 	Module  string `form:"module"`
 	pagination.Query
 }
+
+// ---------- 工作台（首页） ----------
+
+// WorkbenchCategoryReq 分类请求体
+type WorkbenchCategoryReq struct {
+	Name   string `json:"name" binding:"required,max=64"`
+	Icon   string `json:"icon" binding:"max=255"`
+	Sort   int    `json:"sort"`
+	Status int8   `json:"status"`
+	Remark string `json:"remark" binding:"max=255"`
+}
+
+// WorkbenchAppReq 入口请求体
+type WorkbenchAppReq struct {
+	CategoryID       uint64 `json:"categoryId" binding:"required"`
+	Name             string `json:"name" binding:"required,max=64"`
+	Icon             string `json:"icon" binding:"max=255"`
+	Color            string `json:"color" binding:"max=16"`
+	URL              string `json:"url" binding:"required,max=512"`
+	OpenType         string `json:"openType" binding:"max=16"`
+	ModuleKey        string `json:"moduleKey" binding:"max=64"`
+	AuthFields       string `json:"authFields" binding:"max=255"`
+	ScopeType        string `json:"scopeType" binding:"max=16"`
+	ScopeDeptIDs     string `json:"scopeDeptIds" binding:"max=512"`
+	ScopeEmployeeIDs string `json:"scopeEmployeeIds" binding:"max=512"`
+	Sort             int    `json:"sort"`
+	Status           int8   `json:"status"`
+	Remark           string `json:"remark" binding:"max=255"`
+}
+
+// WorkbenchSortItem 拖动排序项（id + 新排序 + 可选新分类）
+type WorkbenchSortItem struct {
+	ID         uint64 `json:"id" binding:"required"`
+	Sort       int    `json:"sort"`
+	CategoryID uint64 `json:"categoryId"`
+}
+
+// WorkbenchGroup 员工端分组（分类 + 其下入口）
+type WorkbenchGroup struct {
+	ID   uint64               `json:"id"`
+	Name string               `json:"name"`
+	Icon string               `json:"icon"`
+	Sort int                  `json:"sort"`
+	Apps []model.WorkbenchApp `json:"apps"`
+}
+
+// WorkbenchAdminData 后台管理数据（含停用项）
+type WorkbenchAdminData struct {
+	Categories []model.WorkbenchCategory `json:"categories"`
+	Apps       []model.WorkbenchApp      `json:"apps"`
+}
+
+// WorkbenchOpenResp 打开入口的响应（已追加授权参数）
+type WorkbenchOpenResp struct {
+	ID       uint64 `json:"id"`
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	OpenType string `json:"openType"`
+	AuthPart string `json:"authPart"` // 追加的授权参数（便于前端提示/排查）
+}
+
+// PluginMenu 模块的管理端菜单项（左侧二级菜单）
+type PluginMenu struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	Icon  string `json:"icon"`
+	Sort  int    `json:"sort"`
+}
+
+// PluginView 员工端可见的插件模块
+type PluginView struct {
+	Key         string       `json:"key"`
+	Name        string       `json:"name"`
+	Icon        string       `json:"icon"`
+	Description string       `json:"description"`
+	Version     string       `json:"version"`
+	Sort        int          `json:"sort"`
+	Menus       []PluginMenu `json:"menus"`
+}
+
+// PluginAdminView 后台模块列表项（含开关、可见范围与菜单）
+type PluginAdminView struct {
+	ID               uint64       `json:"id"`
+	Key              string       `json:"key"`
+	Name             string       `json:"name"`
+	Icon             string       `json:"icon"`
+	Description      string       `json:"description"`
+	Version          string       `json:"version"`
+	Sort             int          `json:"sort"`
+	Status           int8         `json:"status"`
+	ScopeType        string       `json:"scopeType"`
+	ScopeDeptIDs     string       `json:"scopeDeptIds"`
+	ScopeEmployeeIDs string       `json:"scopeEmployeeIds"`
+	Menus            []PluginMenu `json:"menus"`
+	Builtin          bool         `json:"builtin"`
+	CreatedAt        string       `json:"createdAt"`
+	UpdatedAt        string       `json:"updatedAt"`
+}
+
+// PluginReq 模块维护请求（后台）
+type PluginReq struct {
+	Name             string       `json:"name"`
+	Icon             string       `json:"icon"`
+	Description      string       `json:"description"`
+	Version          string       `json:"version"`
+	Sort             int          `json:"sort"`
+	Status           int8         `json:"status"`
+	ScopeType        string       `json:"scopeType" binding:"omitempty,oneof=all dept employee"`
+	ScopeDeptIDs     string       `json:"scopeDeptIds"`
+	ScopeEmployeeIDs string       `json:"scopeEmployeeIds"`
+	Menus            []PluginMenu `json:"menus"`
+}
+
+// ---------- 门店预约与排班（插件 booking） ----------
+
+// BookingShiftQuery 排班列表查询
+type BookingShiftQuery struct {
+	StoreID  uint64 `form:"storeId"`
+	Date     string `form:"date"`
+	DateFrom string `form:"dateFrom"`
+	DateTo   string `form:"dateTo"`
+	Status   *int8  `form:"status"`
+	pagination.Query
+}
+
+// BookingShiftReq 新增 / 编辑排班
+type BookingShiftReq struct {
+	StoreID   uint64 `json:"storeId"`
+	ShiftDate string `json:"shiftDate"`
+	StartTime string `json:"startTime"`
+	EndTime   string `json:"endTime"`
+	Capacity  int    `json:"capacity"`
+	Status    *int8  `json:"status"`
+	Remark    string `json:"remark"`
+}
+
+// BookingSlot 批量生成用的时段
+type BookingSlot struct {
+	StartTime string `json:"startTime"`
+	EndTime   string `json:"endTime"`
+	Capacity  int    `json:"capacity"`
+}
+
+// BookingBulkReq 批量生成排班
+type BookingBulkReq struct {
+	StoreIDs []uint64      `json:"storeIds"`
+	DateFrom string        `json:"dateFrom"`
+	DateTo   string        `json:"dateTo"`
+	Weekdays []int         `json:"weekdays"`
+	Slots    []BookingSlot `json:"slots"`
+	Remark   string        `json:"remark"`
+}
+
+// BookingOrderQuery 预约记录查询
+type BookingOrderQuery struct {
+	StoreID  uint64 `form:"storeId"`
+	ShiftID  uint64 `form:"shiftId"`
+	Status   string `form:"status"`
+	DateFrom string `form:"dateFrom"`
+	DateTo   string `form:"dateTo"`
+	Keyword  string `form:"keyword"`
+	pagination.Query
+}
+
+// BookingCreateReq 员工端提交预约
+type BookingCreateReq struct {
+	ShiftID uint64 `json:"shiftId" binding:"required"`
+	Remark  string `json:"remark"`
+}
+
+// BookingCancelReq 取消预约
+type BookingCancelReq struct {
+	Reason string `json:"reason"`
+}
+
+// BookingStoreView 员工端可选门店
+type BookingStoreView struct {
+	ID   uint64 `json:"id"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+	City string `json:"city"`
+}

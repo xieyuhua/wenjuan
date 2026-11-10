@@ -10,10 +10,23 @@
         </div>
       </div>
       <el-menu :default-active="activeMenu" router class="menu" :collapse="false">
-        <el-menu-item v-for="m in menus" :key="m.path" :index="m.path">
-          <el-icon><component :is="m.icon" /></el-icon>
-          <span>{{ m.label }}</span>
-        </el-menu-item>
+        <template v-for="g in menus" :key="g.key">
+          <el-sub-menu v-if="g.label" :index="g.key">
+            <template #title>
+              <span v-if="g.emoji" class="g-emoji">{{ g.emoji }}</span>
+              <el-icon v-else><component :is="g.icon" /></el-icon>
+              <span>{{ g.label }}</span>
+            </template>
+            <el-menu-item v-for="m in g.items" :key="m.path" :index="m.path">
+              <el-icon><component :is="m.icon" /></el-icon>
+              <span>{{ m.label }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-for="m in g.items" v-else :key="m.path" :index="m.path">
+            <el-icon><component :is="m.icon" /></el-icon>
+            <span>{{ m.label }}</span>
+          </el-menu-item>
+        </template>
       </el-menu>
       <div class="aside-footer">
         <el-button link @click="router.push('/')">
@@ -32,10 +45,23 @@
         </div>
       </div>
       <el-menu :default-active="activeMenu" router @select="drawer = false">
-        <el-menu-item v-for="m in menus" :key="m.path" :index="m.path">
-          <el-icon><component :is="m.icon" /></el-icon>
-          <span>{{ m.label }}</span>
-        </el-menu-item>
+        <template v-for="g in menus" :key="g.key">
+          <el-sub-menu v-if="g.label" :index="g.key">
+            <template #title>
+              <span v-if="g.emoji" class="g-emoji">{{ g.emoji }}</span>
+              <el-icon v-else><component :is="g.icon" /></el-icon>
+              <span>{{ g.label }}</span>
+            </template>
+            <el-menu-item v-for="m in g.items" :key="m.path" :index="m.path">
+              <el-icon><component :is="m.icon" /></el-icon>
+              <span>{{ m.label }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-for="m in g.items" v-else :key="m.path" :index="m.path">
+            <el-icon><component :is="m.icon" /></el-icon>
+            <span>{{ m.label }}</span>
+          </el-menu-item>
+        </template>
       </el-menu>
     </el-drawer>
 
@@ -78,7 +104,7 @@ import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import {
-  DataBoard, Document, Tickets, Shop, OfficeBuilding, Brush, Setting, Memo, Back, Expand, ArrowDown
+  DataBoard, Document, Tickets, Shop, OfficeBuilding, Brush, Setting, Memo, Back, Expand, ArrowDown, Grid, Box, Calendar
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { useAppStore } from '@/stores/app'
@@ -91,19 +117,60 @@ const app = useAppStore()
 const drawer = ref(false)
 const isMobile = ref(window.innerWidth < 900)
 const onResize = () => (isMobile.value = window.innerWidth < 900)
-onMounted(() => window.addEventListener('resize', onResize))
+onMounted(() => {
+  window.addEventListener('resize', onResize)
+  app.loadModules()
+})
 onUnmounted(() => window.removeEventListener('resize', onResize))
 
-const menus = [
-  { path: '/admin/dashboard', label: '概览', icon: DataBoard },
-  { path: '/admin/forms', label: '表单管理', icon: Document },
-  { path: '/admin/submissions', label: '提交记录', icon: Tickets },
-  { path: '/admin/stores', label: '门店管理', icon: Shop },
-  { path: '/admin/org', label: '组织架构', icon: OfficeBuilding },
-  { path: '/admin/appearance', label: '装修设置', icon: Brush },
-  { path: '/admin/settings', label: '系统设置', icon: Setting },
-  { path: '/admin/logs', label: '操作日志', icon: Memo }
-]
+type MenuItem = { path: string; label: string; icon: any }
+type MenuGroup = { key: string; label: string; emoji?: string; icon: any; items: MenuItem[] }
+
+// 菜单图标：模块菜单里存的是图标名，这里映射成组件（未识别用 Document）
+const ICONS: Record<string, any> = {
+  DataBoard, Document, Tickets, Shop, OfficeBuilding, Brush, Setting, Memo, Grid, Box, Calendar
+}
+const iconOf = (name?: string) => (name && ICONS[name]) || Document
+
+// 菜单分三块：平台级（工作台 / 装修）→ 各插件模块（二级菜单来自模块配置）→ 系统级
+// 平台级与系统级都不属于任何插件，模块停用 / 无权时它们照常显示
+const menus = computed<MenuGroup[]>(() => {
+  const groups: MenuGroup[] = [
+    {
+      key: 'base',
+      label: '',
+      icon: Grid,
+      items: [
+        { path: '/admin/workbench', label: '工作台维护', icon: Grid },
+        { path: '/admin/appearance', label: '装修设置', icon: Brush }
+      ]
+    }
+  ]
+  app.modules.forEach((m: any) => {
+    const items = (m.menus || []) as { path: string; title: string; icon?: string }[]
+    if (!items.length) return
+    groups.push({
+      key: 'plugin-' + m.key,
+      label: m.name,
+      emoji: m.icon && !/^(https?:)?\//.test(m.icon) ? m.icon : undefined,
+      icon: Box,
+      items: items.map((x) => ({ path: x.path, label: x.title, icon: iconOf(x.icon) }))
+    })
+  })
+  groups.push({
+    key: 'system',
+    label: '',
+    icon: Setting,
+    items: [
+      { path: '/admin/stores', label: '门店管理', icon: Shop },
+      { path: '/admin/org', label: '组织架构', icon: OfficeBuilding },
+      { path: '/admin/plugins', label: '插件模块', icon: Box },
+      { path: '/admin/settings', label: '系统设置', icon: Setting },
+      { path: '/admin/logs', label: '操作日志', icon: Memo }
+    ]
+  })
+  return groups
+})
 
 const activeMenu = computed(() => {
   if (route.path.startsWith('/admin/forms')) return '/admin/forms'
@@ -192,6 +259,30 @@ async function onCommand(cmd: string) {
   height: 44px;
   margin: 4px 10px;
   border-radius: 8px;
+}
+
+.g-emoji {
+  width: 18px;
+  margin-right: 8px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  flex: none;
+}
+
+.menu :deep(.el-sub-menu__title) {
+  height: 44px;
+  margin: 4px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.menu :deep(.el-sub-menu .el-menu-item) {
+  height: 40px;
+  margin: 2px 10px 2px 18px;
+  padding-left: 34px !important;
+  min-width: 0;
 }
 
 .aside-footer {

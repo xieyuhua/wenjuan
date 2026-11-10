@@ -25,6 +25,9 @@ type Handlers struct {
 	Upload     *UploadHandler
 	Import     *ImportHandler
 	Log        *LogHandler
+	Workbench  *WorkbenchHandler
+	Plugin     *PluginHandler
+	Booking    *BookingHandler
 }
 
 func New(svc *service.Services, cfg *config.Config) *Handlers {
@@ -39,6 +42,9 @@ func New(svc *service.Services, cfg *config.Config) *Handlers {
 		Upload:     &UploadHandler{svc: svc},
 		Import:     &ImportHandler{svc: svc},
 		Log:        &LogHandler{svc: svc},
+		Workbench:  &WorkbenchHandler{svc: svc},
+		Plugin:     &PluginHandler{svc: svc},
+		Booking:    &BookingHandler{svc: svc},
 	}
 }
 

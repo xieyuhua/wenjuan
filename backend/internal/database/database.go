@@ -99,5 +99,10 @@ func AutoMigrate(db *gorm.DB) error {
 		&model.Setting{},
 		&model.OperationLog{},
 		&model.Attachment{},
+		&model.WorkbenchCategory{},
+		&model.WorkbenchApp{},
+		&model.PluginModule{},
+		&model.BookingShift{},
+		&model.BookingOrder{},
 	)
 }

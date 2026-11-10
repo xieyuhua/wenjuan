@@ -1,6 +1,10 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { useAppStore } from '@/stores/app'
+
+const FORM = 'form'
+const BOOKING = 'booking'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -16,11 +20,13 @@ const router = createRouter({
       path: '/',
       component: () => import('@/layouts/MobileLayout.vue'),
       children: [
-        { path: '', name: 'home', component: () => import('@/views/Home.vue'), meta: { title: '待办表单', tab: 'home' } },
-        { path: 'forms/:id', name: 'form-fill', component: () => import('@/views/FormFill.vue'), meta: { title: '填写表单' } },
-        { path: 'records', name: 'records', component: () => import('@/views/MyRecords.vue'), meta: { title: '我的记录', tab: 'records' } },
-        { path: 'records/:id', name: 'record-detail', component: () => import('@/views/RecordDetail.vue'), meta: { title: '记录详情' } },
-        { path: 'verify', name: 'verify-desk', component: () => import('@/views/VerifyDesk.vue'), meta: { title: '核销台', tab: 'verify' } },
+        { path: '', name: 'workbench', component: () => import('@/views/Workbench.vue'), meta: { title: '工作台', tab: 'workbench' } },
+        { path: 'forms', name: 'home', component: () => import('@/views/Home.vue'), meta: { title: '待办表单', tab: 'home', module: FORM } },
+        { path: 'forms/:id', name: 'form-fill', component: () => import('@/views/FormFill.vue'), meta: { title: '填写表单', module: FORM } },
+        { path: 'records', name: 'records', component: () => import('@/views/MyRecords.vue'), meta: { title: '我的记录', tab: 'records', module: FORM } },
+        { path: 'records/:id', name: 'record-detail', component: () => import('@/views/RecordDetail.vue'), meta: { title: '记录详情', module: FORM } },
+        { path: 'verify', name: 'verify-desk', component: () => import('@/views/VerifyDesk.vue'), meta: { title: '核销台', tab: 'verify', module: FORM } },
+        { path: 'booking', name: 'booking', component: () => import('@/views/Booking.vue'), meta: { title: '门店预约', module: BOOKING } },
         { path: 'profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { title: '我的', tab: 'profile' } }
       ]
     },
@@ -30,15 +36,19 @@ const router = createRouter({
       meta: { admin: true },
       children: [
         { path: '', redirect: '/admin/dashboard' },
-        { path: 'dashboard', name: 'admin-dashboard', component: () => import('@/views/admin/Dashboard.vue'), meta: { title: '概览' } },
-        { path: 'forms', name: 'admin-forms', component: () => import('@/views/admin/FormList.vue'), meta: { title: '表单管理' } },
-        { path: 'forms/new', name: 'admin-form-new', component: () => import('@/views/admin/FormEdit.vue'), meta: { title: '新建表单' } },
-        { path: 'forms/:id/edit', name: 'admin-form-edit', component: () => import('@/views/admin/FormEdit.vue'), meta: { title: '编辑表单' } },
-        { path: 'submissions', name: 'admin-submissions', component: () => import('@/views/admin/SubmissionList.vue'), meta: { title: '提交记录' } },
+        { path: 'dashboard', name: 'admin-dashboard', component: () => import('@/views/admin/Dashboard.vue'), meta: { title: '概览', module: FORM } },
+        { path: 'forms', name: 'admin-forms', component: () => import('@/views/admin/FormList.vue'), meta: { title: '表单管理', module: FORM } },
+        { path: 'forms/new', name: 'admin-form-new', component: () => import('@/views/admin/FormEdit.vue'), meta: { title: '新建表单', module: FORM } },
+        { path: 'forms/:id/edit', name: 'admin-form-edit', component: () => import('@/views/admin/FormEdit.vue'), meta: { title: '编辑表单', module: FORM } },
+        { path: 'submissions', name: 'admin-submissions', component: () => import('@/views/admin/SubmissionList.vue'), meta: { title: '提交记录', module: FORM } },
         { path: 'stores', name: 'admin-stores', component: () => import('@/views/admin/StoreList.vue'), meta: { title: '门店管理' } },
         { path: 'org', name: 'admin-org', component: () => import('@/views/admin/OrgStructure.vue'), meta: { title: '组织架构' } },
         { path: 'appearance', name: 'admin-appearance', component: () => import('@/views/admin/Appearance.vue'), meta: { title: '装修设置' } },
+        { path: 'workbench', name: 'admin-workbench', component: () => import('@/views/admin/WorkbenchAdmin.vue'), meta: { title: '工作台维护' } },
+        { path: 'plugins', name: 'admin-plugins', component: () => import('@/views/admin/PluginsAdmin.vue'), meta: { title: '插件模块' } },
         { path: 'settings', name: 'admin-settings', component: () => import('@/views/admin/Settings.vue'), meta: { title: '系统设置' } },
+        { path: 'booking/shifts', name: 'admin-booking-shifts', component: () => import('@/views/admin/BookingShifts.vue'), meta: { title: '排班管理', module: BOOKING } },
+        { path: 'booking/orders', name: 'admin-booking-orders', component: () => import('@/views/admin/BookingOrders.vue'), meta: { title: '预约记录', module: BOOKING } },
         { path: 'logs', name: 'admin-logs', component: () => import('@/views/admin/Logs.vue'), meta: { title: '操作日志' } }
       ]
     },
@@ -49,6 +59,7 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const user = useUserStore()
+  const app = useAppStore()
   const isPublic = to.name === 'login' || to.name === 'auth-callback'
 
   if (isPublic) return true
@@ -62,10 +73,28 @@ router.beforeEach(async (to) => {
   }
   if (to.meta.admin && !user.isAdmin) {
     ElMessage.error('需要管理员权限')
-    return { name: 'home' }
+    return { name: 'workbench' }
+  }
+  // 插件模块：没有该模块的使用权限时退回工作台（管理员与超管始终放行）
+  await app.loadModules()
+  const mod = to.meta.module as string | undefined
+  if (mod && !app.hasModule(mod)) {
+    ElMessage.error('你所在的部门 / 账号没有该模块的使用权限，请联系管理员开通')
+    return to.meta.admin ? { name: 'admin-plugins' } : { name: 'workbench' }
   }
   if (to.meta.title) document.title = `${to.meta.title} - ${user.profile?.name || '表单中心'}`
   return true
+})
+
+// 发版后旧页面仍开着时，懒加载的 chunk 已被替换 → 动态 import 失败、内容区空白。
+// 这里自动刷新一次拿到新的 index.html（用 sessionStorage 防死循环）。
+router.onError((err: any) => {
+  const msg = String(err?.message || err || '')
+  if (!/dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)) return
+  const key = 'fc_chunk_reload'
+  if (sessionStorage.getItem(key)) return
+  sessionStorage.setItem(key, '1')
+  window.location.reload()
 })
 
 export default router

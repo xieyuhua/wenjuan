@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { authApi } from '@/api'
-import type { Appearance, Switches, VerifyMode } from '@/types'
+import { authApi, pluginApi } from '@/api'
+import type { Appearance, PluginModule, Switches, VerifyMode } from '@/types'
 
 const defaultAppearance: Appearance = {
   siteName: '企业内部表单中心',
@@ -43,7 +43,10 @@ export const useAppStore = defineStore('app', {
     /** 全局核销档位：admin 仅后台 / self 本人 / peer 本人+同部门 / dept 本部门及下级 / all 全部可见范围 */
     verifyMode: 'admin' as VerifyMode,
     /** 可核销他人记录的角色名单（决定谁能全量核销） */
-    verifyRoles: ['super_admin', 'admin', 'manager'] as string[]
+    verifyRoles: ['super_admin', 'admin', 'manager'] as string[],
+    /** 当前登录人可用的插件模块（表单中心 / 后续新插件） */
+    modules: [] as PluginModule[],
+    modulesLoaded: false
   }),
   actions: {
     async loadConfig(force = false) {
@@ -80,6 +83,29 @@ export const useAppStore = defineStore('app', {
       this.appearance = { ...this.appearance, ...a }
       this.siteName = this.appearance.siteName
       this.applyTheme()
+    },
+    /** 拉取当前登录人可用的插件模块；未登录时清空 */
+    async loadModules(force = false) {
+      if (this.modulesLoaded && !force) return
+      try {
+        const res = await pluginApi.modules()
+        this.modules = res.list || []
+      } catch {
+        this.modules = []
+      } finally {
+        this.modulesLoaded = true
+      }
+    },
+    resetModules() {
+      this.modules = []
+      this.modulesLoaded = false
+    }
+  },
+  getters: {
+    /** 是否拥有某个插件模块的使用权（模块信息未加载时放行，避免闪屏误拦） */
+    hasModule: (state) => (key?: string) => {
+      if (!key || !state.modulesLoaded) return true
+      return state.modules.some((m) => m.key === key)
     }
   }
 })

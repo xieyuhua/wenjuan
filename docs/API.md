@@ -332,6 +332,67 @@
 
 即两者都允许才可以核销；非法值回落 `admin`。
 
+### 2.12 工作台（员工端首页）
+
+`GET /workbench` — 返回当前账号可见的分类与入口（启用 + 在可见范围内 + 绑定模块可用）。
+
+```json
+{
+  "groups": [
+    {
+      "id": 1, "name": "常用工具", "icon": "🧰", "sort": 1,
+      "apps": [
+        { "id": 1, "categoryId": 1, "categoryName": "常用工具", "moduleKey": "form",
+          "name": "待办表单", "icon": "📝", "color": "#1677ff", "url": "/#/forms",
+          "openType": "self", "authFields": "userid,name,mobile,ts,sign",
+          "scopeType": "all", "scopeDeptIds": "", "scopeEmployeeIds": "",
+          "sort": 1, "status": 1, "clickCount": 0, "remark": "我要填写的表单" }
+      ]
+    }
+  ]
+}
+```
+
+- 可见范围：管理员 / 超管始终可见；其余按 `scopeType`（`all` 全部 / `dept` 指定部门含下级 / `employee` 指定人员）判定
+- 绑定了 `moduleKey` 的入口，在模块停用或当前人不在模块可见范围内时**不返回**
+- 没有任何可见入口的分类不返回
+
+`POST /workbench/apps/:id/open` — 打开入口，返回已追加授权参数的最终地址，并累加点击量。
+
+```json
+{
+  "id": 2, "name": "数据看板", "openType": "blank",
+  "url": "https://example.com/dashboard?from=workbench&userid=E1001&name=%E5%BC%A0%E4%B8%89&mobile=13800000001&ts=1794271204&sign=99bf491aa840444272fb3dcca5c650af",
+  "authPart": "userid=E1001&name=%E5%BC%A0%E4%B8%89&mobile=13800000001&ts=1794271204&sign=99bf491aa840444272fb3dcca5c650af"
+}
+```
+
+- 追加哪些参数由入口的 `authFields` 决定（白名单 `userid,name,mobile,dept,deptid,ts,sign`）
+- `userid` = 工号（无工号时用账号名）；`sign` = `HMAC-SHA256(userid + "|" + ts, JWT_SECRET)` 十六进制前 32 位
+- 地址里的 `{userid}` / `{name}` / `{mobile}` / `{dept}` / `{deptid}` 占位符会被替换
+- **以 `/` 开头的站内地址直接返回，不追加任何参数**
+- 入口停用返回 `40000`；入口不存在返回 `40400`
+
+### 2.13 插件模块（当前登录人）
+
+`GET /plugins` — 当前账号可用（启用 + 在可见范围内）的模块；前端据此决定显示哪些 Tab / 菜单。
+
+```json
+{ "list": [ { "key": "form", "name": "表单中心", "icon": "📝", "description": "表单设计、待办表单、我的记录、核销台与导出", "version": "1.0.0", "sort": 1,
+  "menus": [ { "path": "/admin/dashboard", "title": "概览", "icon": "DataBoard", "sort": 1 },
+             { "path": "/admin/forms", "title": "表单管理", "icon": "Document", "sort": 2 },
+             { "path": "/admin/submissions", "title": "提交记录", "icon": "Tickets", "sort": 3 } ] } ] }
+```
+
+`menus` 是该模块的管理端菜单，后台左侧导航按「模块名 → 菜单」渲染成二级菜单（配置入口：`PUT /admin/plugins/:id`）。
+
+模块被停用或超出可见范围时，该模块下的接口统一返回：
+
+```json
+{ "code": 40300, "message": "「表单中心」模块已停用，请联系管理员" }
+{ "code": 40300, "message": "你所在的部门 / 账号没有「表单中心」模块的使用权限，请联系管理员开通" }
+```
+
 ---
 
 ## 3. 管理端（`/admin/*`，需 admin 及以上）
@@ -604,6 +665,144 @@ Sheet 与表头：
 ```json
 { "sheet": "门店", "row": 2, "field": "区域编码", "value": "NOPE", "msg": "区域编码在组织架构中不存在，门店已导入但未关联部门" }
 ```
+
+### 3.11 工作台维护
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/workbench` | 全部分类 + 全部入口（含停用项） |
+| POST | `/admin/workbench/categories` | 新增分类 |
+| PUT | `/admin/workbench/categories/:id` | 修改分类（改名会同步入口的分类名快照） |
+| DELETE | `/admin/workbench/categories/:id` | 删除分类；分类下仍有入口返回 `40900`「该分类下还有 N 个入口，请先移动或删除」 |
+| PUT | `/admin/workbench/sort/categories` | 分类排序，body `{ "items": [{ "id": 1, "sort": 1 }] }` |
+| POST | `/admin/workbench/apps` | 新增入口 |
+| PUT | `/admin/workbench/apps/:id` | 修改入口 |
+| DELETE | `/admin/workbench/apps/:id` | 删除入口 |
+| PUT | `/admin/workbench/sort/apps` | 入口排序，body `{ "items": [{ "id": 1, "sort": 1, "categoryId": 1 }] }`（`categoryId` 用于拖动换分类） |
+
+分类字段：`name`、`icon`、`sort`、`status`、`remark`。
+
+入口字段（新增/修改同一个结构）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `categoryId` | 所属分类 |
+| `name` / `icon` / `color` | 名称、图标（emoji 或图片地址）、图标底色 |
+| `url` | 地址，支持 `{userid}{name}{mobile}{dept}{deptid}` 占位符；只允许 `http(s)://` 或 `/` 开头（`javascript:` / `data:` 直接拒绝） |
+| `openType` | `blank`（新窗口）/ `self`（当前窗口） |
+| `authFields` | 逗号分隔，白名单 `userid,name,mobile,dept,deptid,ts,sign`，留空用默认 `userid,name,mobile,ts,sign` |
+| `scopeType` | `all` / `dept` / `employee` |
+| `scopeDeptIds` | `scopeType=dept` 时的部门 ID 逗号串（含下级部门） |
+| `scopeEmployeeIds` | `scopeType=employee` 时的员工 ID 逗号串 |
+| `moduleKey` | 绑定的插件模块标识（如 `form`），空表示不绑定、始终显示 |
+| `sort` / `status` / `remark` | 排序、启停、备注 |
+
+`scopeType=dept` 未选部门返回 `40000`「可见范围选择「指定部门」时，请至少勾选一个部门」；`employee` 档同理。
+
+### 3.12 通讯录同步（异步任务）
+
+`POST /admin/org/sync` — 启动同步，立即返回任务快照（不等待同步完成，避免大通讯录超时）。
+
+```json
+{ "disableMissing": false }
+```
+
+```json
+{
+  "code": 0, "message": "同步任务已启动",
+  "data": { "jobId": "sync-1794270954610446200", "status": "running", "phase": "准备中", "percent": 3, "message": "正在准备同步…" }
+}
+```
+
+- 已有任务在跑时**不重复启动**，直接返回当前快照（幂等）
+- `disableMissing=true` 时，企业微信里已移除的成员会被**停用**（不删除）；Mock 模式、管理员账号、非本次同步范围内的部门成员都不会被停用
+
+`GET /admin/org/sync/progress` — 轮询进度（前端 800ms 一次）。
+
+```json
+{
+  "jobId": "sync-1794270954610446200", "status": "success", "phase": "已完成",
+  "current": 4, "total": 4, "percent": 100,
+  "message": "同步完成：部门 新增 0 / 更新 4，成员 新增 0 / 更新 1（耗时 0.0s）",
+  "startedAt": "2026-11-10 08:12:31", "finishedAt": "2026-11-10 08:12:31", "durationMs": 29,
+  "result": {
+    "deptCreated": 0, "deptUpdated": 4, "userCreated": 0, "userUpdated": 1, "userDisabled": 0,
+    "deptTotal": 4, "userTotal": 1, "durationMs": 29
+  }
+}
+```
+
+`status`：`idle`（从未执行，`message` 为「尚未执行过同步」）/ `running` / `success` / `failed`；`phase` 依次为 准备中 → 同步部门 → 同步成员 → 处理离职成员 → 已完成。
+
+同步语义：部门按企业微信部门 ID 匹配（命中更新名称与上级、未命中新建），成员按 **UserID（工号）→ 用户名 → 手机号** 匹配；**不删除**任何部门或成员，历史提交记录里的组织快照不受影响。
+
+### 3.13 插件模块管理
+
+`GET /admin/plugins` — 全部模块（含停用）。
+
+```json
+{
+  "list": [
+    { "id": 1, "key": "form", "name": "表单中心", "icon": "📝",
+      "description": "表单设计、待办表单、我的记录、核销台与导出", "version": "1.0.0",
+      "sort": 1, "status": 1, "scopeType": "all", "scopeDeptIds": "", "scopeEmployeeIds": "",
+      "menus": [
+        { "path": "/admin/dashboard", "title": "概览", "icon": "DataBoard", "sort": 1 },
+        { "path": "/admin/forms", "title": "表单管理", "icon": "Document", "sort": 2 },
+        { "path": "/admin/submissions", "title": "提交记录", "icon": "Tickets", "sort": 3 }
+      ],
+      "builtin": true, "createdAt": "2026-11-09 18:00:00", "updatedAt": "2026-11-10 08:00:00" }
+  ]
+}
+```
+
+`menus` 是该模块的**管理端菜单**（前端左侧导航按「模块名 → 菜单」渲染成二级菜单）；`GET /plugins` 返回的模块同样带 `menus`，员工端只拿到自己可见模块的菜单。
+
+`PUT /admin/plugins/:id` — 修改模块（`key` 不可改）。
+
+| 字段 | 说明 |
+| --- | --- |
+| `name` / `icon` / `description` / `version` / `sort` | 展示信息 |
+| `status` | `1` 启用 / `0` 停用 |
+| `scopeType` | `all` / `dept` / `employee` |
+| `scopeDeptIds` / `scopeEmployeeIds` | 与工作台入口同样的可见范围规则（`dept` 含下级部门） |
+| `menus` | 管理端菜单数组 `[{ "path": "/admin/forms", "title": "表单管理", "icon": "Document", "sort": 2 }]`；`path` 必须以 `/` 开头，空标题/空地址的行会被忽略，重复 `path` 去重，最多 20 条，返回时按 `sort` 升序 |
+
+- 管理员与超级管理员不受模块开关与可见范围限制
+- 模块停用 / 越界时，该模块前缀下的接口统一返回 `40300`；前缀映射见 `internal/handler/plugin_gate.go`（`/forms`、`/submissions`、`/verify`、`/my` 与 `/admin/forms`、`/admin/submissions`、`/admin/export`、`/admin/stats`、`/admin/form-field-types` 归 `form`）
+- 前端菜单图标名可用：`DataBoard` / `Document` / `Tickets` / `Shop` / `OfficeBuilding` / `Brush` / `Box` / `Setting` / `Memo`（未识别的名字回落为 `Document`）
+- `/api/plugins`、`/api/workbench` 不受模块门禁影响（停用后前端仍能渲染并给出提示）
+
+### 3.14 门店预约（插件 `booking`）
+
+门店排班与时段预约，整套接口归 `booking` 模块（模块停用 / 越界时统一 `40300`）。员工端需要「门店预约」工作台入口（`/` 站内地址 `/#/booking`，`moduleKey = booking`）。
+
+**员工端**
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/booking/stores` | 可选门店列表（取 `stores` 里启用的门店） |
+| GET | `/booking/shifts` | 可预约时段，参数 `storeId`、`date`（`YYYY-MM-DD`）、`dateFrom` / `dateTo`、`status` + 分页 |
+| GET | `/booking/orders/mine` | 我的预约，参数 `status`（`booked` / `confirmed` / `done` / `canceled`）+ 分页 |
+| POST | `/booking/orders` | 提交预约，body `{ "shiftId": 12, "remark": "带资料" }`；名额满 / 时段停用 / 重复预约返回 `40000` |
+| POST | `/booking/orders/:id/cancel` | 取消本人预约，body `{ "reason": "" }`（可空） |
+
+**管理端**
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/booking/shifts` | 排班列表，参数 `storeId`、`date`、`dateFrom` / `dateTo`、`status` + 分页 |
+| POST | `/admin/booking/shifts` | 新增排班，body `{ storeId, shiftDate, startTime, endTime, capacity, status, remark }`（`capacity = 0` 表示不限人数） |
+| POST | `/admin/booking/shifts/bulk` | 批量生成，body `{ storeIds: [], dateFrom, dateTo, weekdays: [1,2,3], slots: [{ startTime, endTime, capacity }], remark }` |
+| PUT | `/admin/booking/shifts/:id` | 修改排班（已被预约的时段改人数不能小于已预约数） |
+| DELETE | `/admin/booking/shifts/:id` | 删除排班（有未完成预约时拒绝） |
+| GET | `/admin/booking/orders` | 预约记录，参数 `storeId`、`shiftId`、`status`、`dateFrom` / `dateTo`、`keyword`（预约码 / 姓名 / 工号 / 手机号）+ 分页 |
+| POST | `/admin/booking/orders/:id/confirm` | 确认预约（`booked` → `confirmed`） |
+| POST | `/admin/booking/orders/:id/done` | 标记到店完成（`confirmed` → `done`） |
+| POST | `/admin/booking/orders/:id/cancel` | 后台取消，body `{ "reason": "门店临时闭店" }`，写 `cancelAt` / `cancelReason` / `operatorName` |
+| GET | `/admin/booking/stats` | 预约统计（按状态 / 门店 / 日期汇总） |
+
+**状态流转**：`booked`（已预约）→ `confirmed`（已确认）→ `done`（已完成）；`canceled`（已取消）可由员工本人或后台发起。预约单号 `code` 形如 `YY26111012345`（`YY` + `yyMMdd` + 5 位随机数，唯一），排班上的 `booked` 名额随预约 / 取消自动增减。
 
 ---
 

@@ -60,7 +60,7 @@
             <el-option label="普通员工" value="user" />
           </el-select>
           <el-button size="small" @click="loadEmployees(1)">查询</el-button>
-          <el-button size="small" :loading="syncing" @click="sync">同步企微</el-button>
+          <el-button size="small" :loading="syncRunning" @click="openSync">同步企微</el-button>
           <el-button size="small" type="primary" :icon="Plus" @click="openEmpCreate">新增员工</el-button>
         </div>
       </template>
@@ -258,12 +258,52 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="syncDialog" title="同步企业微信通讯录" width="540px" align-center :close-on-click-modal="false">
+      <div class="sync-box">
+        <div class="sync-tip">
+          <p>
+            <b>同步方式：</b>部门按企业微信部门 ID 匹配，命中则更新名称与上级、未命中则新建；成员按「企业微信 UserID（即工号）」→ 用户名 → 手机号匹配，
+            命中则更新姓名 / 手机 / 头像 / 职位 / 所属部门并绑定企微身份，未命中则新建账号（初始密码 123456）。
+          </p>
+          <p class="text-light">不会删除任何部门或成员，历史提交记录里的组织快照也不受影响。</p>
+        </div>
+        <el-checkbox v-model="syncDisableMissing" :disabled="syncRunning" class="sync-check">
+          同时停用企业微信中已移除的成员（只停用，不删除）
+        </el-checkbox>
+
+        <div v-if="syncJob.status !== 'idle'" class="sync-progress">
+          <el-progress
+            :percentage="syncJob.percent || 0"
+            :status="progressStatus"
+            :stroke-width="12"
+            striped
+            :striped-flow="syncRunning"
+          />
+          <div class="sync-line">
+            <span class="phase">{{ syncHistory ? '上次同步：' : '' }}{{ syncJob.phase || '准备中' }}</span>
+            <span v-if="syncJob.total" class="text-light">{{ syncJob.current }}/{{ syncJob.total }}</span>
+            <span v-if="syncJob.durationMs" class="text-light">{{ (syncJob.durationMs / 1000).toFixed(1) }}s</span>
+          </div>
+          <div class="sync-msg" :class="{ 'is-error': syncJob.status === 'failed' }">{{ syncJob.message }}</div>
+          <div v-if="syncJob.result" class="sync-result">
+            <span>部门 新增 <b>{{ syncJob.result.deptCreated }}</b> / 更新 <b>{{ syncJob.result.deptUpdated }}</b></span>
+            <span>成员 新增 <b>{{ syncJob.result.userCreated }}</b> / 更新 <b>{{ syncJob.result.userUpdated }}</b></span>
+            <span v-if="syncJob.result.userDisabled">停用 <b>{{ syncJob.result.userDisabled }}</b></span>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="syncDialog = false">{{ syncRunning ? '后台继续同步' : '关闭' }}</el-button>
+        <el-button type="primary" :loading="syncRunning" :disabled="syncRunning" @click="startSync">开始同步</el-button>
+      </template>
+    </el-dialog>
+
     <ImportOrgDialog v-model="importOpen" @imported="afterImport" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { Plus, Edit, Delete, Upload, Download } from '@element-plus/icons-vue'
 import { adminApi } from '@/api'
@@ -277,7 +317,6 @@ const employees = ref<any[]>([])
 const total = ref(0)
 const loading = ref(false)
 const saving = ref(false)
-const syncing = ref(false)
 const importOpen = ref(false)
 const storeOptions = ref<any[]>([])
 const currentDeptId = ref<number | undefined>()
@@ -508,21 +547,81 @@ async function removeEmp(row: any) {
   loadEmployees()
 }
 
-async function sync() {
-  syncing.value = true
+/* ---------- 企业微信通讯录同步（异步任务 + 进度条） ---------- */
+const syncDialog = ref(false)
+const syncRunning = ref(false)
+const syncDisableMissing = ref(false)
+const syncJob = ref<any>({ status: 'idle', percent: 0, phase: '', message: '', current: 0, total: 0 })
+const syncHistory = ref(false)
+let syncTimer: number | undefined
+
+const progressStatus = computed(() => {
+  if (syncJob.value.status === 'failed') return 'exception'
+  if (syncJob.value.status === 'success') return 'success'
+  return ''
+})
+
+function openSync() {
+  syncDialog.value = true
+  resumeSync()
+}
+
+async function startSync() {
+  if (syncRunning.value) return
+  syncRunning.value = true
+  syncHistory.value = false
   try {
-    const res = await adminApi.syncOrg()
-    ElNotification.success({
-      title: '同步完成',
-      message: `部门新增 ${res.deptCreated}、更新 ${res.deptUpdated}；成员新增 ${res.userCreated}、更新 ${res.userUpdated}`,
-      duration: 6000
-    })
-    loadTree()
-    loadEmployees(1)
-  } finally {
-    syncing.value = false
+    const job = await adminApi.syncOrg(syncDisableMissing.value)
+    if (job) syncJob.value = job
+    pollSync()
+  } catch (e) {
+    syncRunning.value = false
   }
 }
+
+/* 打开弹窗时，若后台已有同步任务在跑，自动接上进度条 */
+async function resumeSync() {
+  try {
+    const job = await adminApi.syncProgress()
+    if (job && job.status && job.status !== 'idle') syncJob.value = job
+    if (job && job.status === 'running') {
+      syncHistory.value = false
+      syncRunning.value = true
+      pollSync()
+    } else {
+      syncHistory.value = true
+    }
+  } catch {
+    /* 忽略 */
+  }
+}
+
+function pollSync() {
+  window.clearTimeout(syncTimer)
+  syncTimer = window.setTimeout(async () => {
+    try {
+      const job = await adminApi.syncProgress()
+      if (job) syncJob.value = job
+      if (job && job.status === 'running') {
+        pollSync()
+        return
+      }
+      syncRunning.value = false
+      if (job && job.status === 'success') {
+        ElNotification.success({ title: '同步完成', message: job.message || '通讯录已同步', duration: 6000 })
+        loadTree()
+        loadEmployees(1)
+        loadStoreOptions()
+      } else if (job && job.status === 'failed') {
+        ElNotification.error({ title: '同步失败', message: job.error || job.message || '请稍后重试', duration: 8000 })
+      }
+    } catch {
+      syncRunning.value = false
+    }
+  }, 800)
+}
+
+onUnmounted(() => window.clearTimeout(syncTimer))
 
 async function loadStoreOptions() {
   const res = await adminApi.storeList({ page: 1, pageSize: 200 })
@@ -686,5 +785,84 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   margin-top: 14px;
+}
+
+/* ---------- 同步企微：进度条 ---------- */
+.sync-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sync-tip {
+  background: #f7f9fc;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-main);
+}
+
+.sync-tip p {
+  margin: 0;
+}
+
+.sync-tip p + p {
+  margin-top: 6px;
+}
+
+.sync-tip b {
+  color: var(--text-strong, #111827);
+}
+
+.sync-check {
+  font-size: 12.5px;
+}
+
+.sync-progress {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 14px;
+  background: #fff;
+}
+
+.sync-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+
+.sync-line .phase {
+  font-weight: 600;
+  color: var(--theme-color);
+}
+
+.sync-msg {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-light);
+  word-break: break-all;
+}
+
+.sync-msg.is-error {
+  color: #dc2626;
+}
+
+.sync-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+
+.sync-result b {
+  color: var(--theme-color);
 }
 </style>

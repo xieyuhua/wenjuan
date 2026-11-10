@@ -39,9 +39,25 @@ export const formApi = {
   verifyDesk: (params: any) => http.get<any, any>('/verify/records', { params })
 }
 
+/** 工作台（员工端首页） */
+export const workbenchApi = {
+  boards: () => http.get<any, any>('/workbench'),
+  /** 打开入口：后端返回已追加授权参数（userid/ts/sign 等）的地址 */
+  open: (id: number | string) => http.post<any, any>(`/workbench/apps/${id}/open`)
+}
+
+/** 插件模块（当前登录人可用） */
+export const pluginApi = {
+  modules: () => http.get<any, any>('/plugins')
+}
+
 /** 后台 */
 export const adminApi = {
   stats: () => http.get<any, any>('/admin/stats'),
+
+  /** 插件模块管理 */
+  plugins: () => http.get<any, any>('/admin/plugins'),
+  updatePlugin: (id: number | string, payload: any) => http.put<any, any>(`/admin/plugins/${id}`, payload),
 
   fieldTypes: () => http.get<any, any>('/admin/form-field-types'),
   formList: (params: any) => http.get<any, any>('/admin/forms', { params }),
@@ -93,14 +109,51 @@ export const adminApi = {
   deleteEmployee: (id: number | string) => http.delete<any, any>(`/admin/org/employees/${id}`),
   resetPassword: (id: number | string, password = '') =>
     http.post<any, any>(`/admin/org/employees/${id}/reset-password`, { password }),
-  syncOrg: () => http.post<any, any>('/admin/org/sync'),
+  syncOrg: (disableMissing = false) => http.post<any, any>('/admin/org/sync', { disableMissing }),
+  syncProgress: () => http.get<any, any>('/admin/org/sync/progress'),
 
   settings: () => http.get<any, any>('/admin/settings'),
   updateSettings: (group: string, items: any[]) => http.put<any, any>('/admin/settings', { group, items }),
   updateSwitch: (key: string, value: boolean) =>
     http.put<any, any>('/admin/settings/switch', { key, value }),
   updateAppearance: (payload: any) => http.put<any, any>('/admin/settings/appearance', payload),
-  logs: (params: any) => http.get<any, any>('/admin/logs', { params })
+  logs: (params: any) => http.get<any, any>('/admin/logs', { params }),
+
+  /** 工作台维护（分类 + 入口 + 拖动排序） */
+  workbenchList: (params?: any) => http.get<any, any>('/admin/workbench', { params }),
+  createWorkbenchCategory: (payload: any) => http.post<any, any>('/admin/workbench/categories', payload),
+  updateWorkbenchCategory: (id: number | string, payload: any) =>
+    http.put<any, any>(`/admin/workbench/categories/${id}`, payload),
+  deleteWorkbenchCategory: (id: number | string) => http.delete<any, any>(`/admin/workbench/categories/${id}`),
+  sortWorkbenchCategories: (items: any[]) => http.put<any, any>('/admin/workbench/sort/categories', items),
+  createWorkbenchApp: (payload: any) => http.post<any, any>('/admin/workbench/apps', payload),
+  updateWorkbenchApp: (id: number | string, payload: any) =>
+    http.put<any, any>(`/admin/workbench/apps/${id}`, payload),
+  deleteWorkbenchApp: (id: number | string) => http.delete<any, any>(`/admin/workbench/apps/${id}`),
+  sortWorkbenchApps: (items: any[]) => http.put<any, any>('/admin/workbench/sort/apps', items),
+
+  // 门店预约与排班（插件 booking）
+  bookingStores: () => http.get<any, any>('/booking/stores'),
+  bookingShifts: (params: Record<string, any>) => http.get<any, any>(`/booking/shifts?${toQuery(params)}`),
+  bookingMine: (params: Record<string, any> = {}) => http.get<any, any>(`/booking/orders/mine?${toQuery(params)}`),
+  bookingCreate: (payload: { shiftId: number | string; remark?: string }) =>
+    http.post<any, any>('/booking/orders', payload),
+  bookingCancelMine: (id: number | string, reason?: string) =>
+    http.post<any, any>(`/booking/orders/${id}/cancel`, { reason }),
+  adminBookingShifts: (params: Record<string, any>) =>
+    http.get<any, any>(`/admin/booking/shifts?${toQuery(params)}`),
+  createBookingShift: (payload: any) => http.post<any, any>('/admin/booking/shifts', payload),
+  bulkBookingShifts: (payload: any) => http.post<any, any>('/admin/booking/shifts/bulk', payload),
+  updateBookingShift: (id: number | string, payload: any) =>
+    http.put<any, any>(`/admin/booking/shifts/${id}`, payload),
+  deleteBookingShift: (id: number | string) => http.delete<any, any>(`/admin/booking/shifts/${id}`),
+  adminBookingOrders: (params: Record<string, any>) =>
+    http.get<any, any>(`/admin/booking/orders?${toQuery(params)}`),
+  confirmBookingOrder: (id: number | string) => http.post<any, any>(`/admin/booking/orders/${id}/confirm`, {}),
+  doneBookingOrder: (id: number | string) => http.post<any, any>(`/admin/booking/orders/${id}/done`, {}),
+  cancelBookingOrder: (id: number | string, reason?: string) =>
+    http.post<any, any>(`/admin/booking/orders/${id}/cancel`, { reason }),
+  bookingStats: () => http.get<any, any>('/admin/booking/stats')
 }
 
 function toQuery(params: Record<string, any>) {

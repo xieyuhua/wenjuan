@@ -165,15 +165,29 @@ func (h *OrgHandler) ResetPassword(c *gin.Context) {
 	response.OKMsg(c, "密码已重置", gin.H{"password": defaultPassword(req.Password)})
 }
 
-// Sync 企业微信通讯录同步
-// POST /api/admin/org/sync
+// Sync 企业微信通讯录同步（异步启动，立即返回任务快照；进度用 SyncProgress 查询）
+// POST /api/admin/org/sync   body { "disableMissing": false }
 func (h *OrgHandler) Sync(c *gin.Context) {
-	res, err := h.svc.Org.SyncFromWeCom()
+	var req struct {
+		DisableMissing bool `json:"disableMissing"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	progress, err := h.svc.Org.StartSyncFromWeCom(req.DisableMissing)
 	if err != nil {
 		response.Fail(c, err)
 		return
 	}
-	response.OKMsg(c, "同步完成", res)
+	msg := "同步任务已启动"
+	if progress.Status == service.SyncStatusRunning && progress.StartedAt != "" {
+		msg = "同步任务已在执行中"
+	}
+	response.OKMsg(c, msg, progress)
+}
+
+// SyncProgress 查询通讯录同步进度
+// GET /api/admin/org/sync/progress
+func (h *OrgHandler) SyncProgress(c *gin.Context) {
+	response.OK(c, h.svc.Org.SyncProgressSnapshot())
 }
 
 func defaultPassword(p string) string {

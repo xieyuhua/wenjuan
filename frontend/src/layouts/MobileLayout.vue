@@ -17,7 +17,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { House, Tickets, User, CircleCheck } from '@element-plus/icons-vue'
+import { House, Tickets, User, CircleCheck, Grid } from '@element-plus/icons-vue'
 import { formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
@@ -32,12 +32,16 @@ const showVerifyTab = computed(
   () => app.switches.verify && (app.verifyMode !== 'admin' || user.isAdmin)
 )
 
+// 表单中心是插件模块：模块停用或当前人无权限时，相关 tab 一并隐藏
+const hasForm = computed(() => app.hasModule('form'))
+
 const tabs = computed(() => {
-  const base = [
-    { name: 'home', label: '表单', path: '/', icon: House },
-    { name: 'records', label: '记录', path: '/records', icon: Tickets }
-  ]
-  if (showVerifyTab.value) {
+  const base = [{ name: 'workbench', label: '工作台', path: '/', icon: Grid }]
+  if (hasForm.value) {
+    base.push({ name: 'home', label: '表单', path: '/forms', icon: House })
+    base.push({ name: 'records', label: '记录', path: '/records', icon: Tickets })
+  }
+  if (hasForm.value && showVerifyTab.value) {
     base.push({ name: 'verify', label: '核销', path: '/verify', icon: CircleCheck })
   }
   base.push({ name: 'profile', label: '我的', path: '/profile', icon: User })
@@ -45,7 +49,8 @@ const tabs = computed(() => {
 })
 
 const showTab = computed(() => !!route.meta.tab)
-const isActive = (path: string) => (path === '/' ? route.path === '/' : route.path.startsWith(path))
+const isActive = (path: string) =>
+  path === '/' ? route.path === '/' || route.path === '' : route.path === path || route.path.startsWith(path + '/')
 
 async function loadSummary() {
   if (!app.switches.selfView) return

@@ -4,7 +4,7 @@
       <template #header>
         <div class="head">
           <b>装修设置</b>
-          <span class="text-light">修改后立即对员工端生效</span>
+          <span class="text-light">工作台 / 员工端整体外观，修改后立即生效；属于平台级设置，与插件模块开关无关</span>
           <div class="spacer"></div>
           <el-button type="primary" :loading="saving" @click="save">保存并生效</el-button>
         </div>

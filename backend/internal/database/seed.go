@@ -28,6 +28,89 @@ func Seed(db *gorm.DB) error {
 	if err := seedSubmissions(db); err != nil {
 		return err
 	}
+	if err := seedPlugins(db); err != nil {
+		return err
+	}
+	if err := seedBooking(db); err != nil {
+		return err
+	}
+	if err := seedWorkbench(db); err != nil {
+		return err
+	}
+	return nil
+}
+
+// 内置模块的管理端菜单（左侧二级菜单）
+const formModuleMenus = `[{"path":"/admin/dashboard","title":"概览","icon":"DataBoard","sort":1},` +
+	`{"path":"/admin/forms","title":"表单管理","icon":"Document","sort":2},` +
+	`{"path":"/admin/submissions","title":"提交记录","icon":"Tickets","sort":3}]`
+
+// 门店预约与排班模块的管理端菜单
+const bookingModuleMenus = `[{"path":"/admin/booking/shifts","title":"排班管理","icon":"Calendar","sort":1},` +
+	`{"path":"/admin/booking/orders","title":"预约记录","icon":"Tickets","sort":2}]`
+
+// seedPlugins 内置插件模块：表单中心（表单设计 / 待办表单 / 我的记录 / 核销台）+ 门店预约与排班。
+// 后续新增需求 = 再加一个模块记录（含管理端菜单）+ 对应页面地址，不需要改动已有模块。
+func seedPlugins(db *gorm.DB) error {
+	if countOf(db, &model.PluginModule{}) > 0 {
+		// 老库升级：补齐内置模块的管理端菜单（为空才补，不覆盖后台改过的配置）
+		builtinMenus := []struct {
+			key   string
+			menus string
+			sort  int
+		}{
+			{model.PluginKeyForm, formModuleMenus, 1},
+			{model.PluginKeyBooking, bookingModuleMenus, 2},
+		}
+		for _, b := range builtinMenus {
+			if err := db.Model(&model.PluginModule{}).
+				Where("`key` = ? AND (menus IS NULL OR menus = '' OR menus = '[]')", b.key).
+				Update("menus", b.menus).Error; err != nil {
+				return fmt.Errorf("补齐插件模块菜单失败: %w", err)
+			}
+			// 排序为 0 的老数据给个默认序号，保证导航顺序稳定
+			if err := db.Model(&model.PluginModule{}).
+				Where("`key` = ? AND (sort IS NULL OR sort = 0)", b.key).
+				Update("sort", b.sort).Error; err != nil {
+				return fmt.Errorf("修正插件模块排序失败: %w", err)
+			}
+		}
+		// 老库升级：新增的「门店预约与排班」模块（已存在则跳过）
+		var n int64
+		if err := db.Model(&model.PluginModule{}).Where("`key` = ?", model.PluginKeyBooking).Count(&n).Error; err != nil {
+			return fmt.Errorf("检查插件模块失败: %w", err)
+		}
+		if n == 0 {
+			mod := model.PluginModule{
+				Key: model.PluginKeyBooking, Name: "门店预约", Icon: "📅",
+				Description: "门店排班、时段预约与到店核销",
+				Version:     "1.0.0", Sort: 2, Status: model.StatusEnabled,
+				ScopeType: model.PluginScopeAll, Menus: bookingModuleMenus, Builtin: true,
+			}
+			if err := db.Create(&mod).Error; err != nil {
+				return fmt.Errorf("初始化门店预约模块失败: %w", err)
+			}
+		}
+		return nil
+	}
+	modules := []model.PluginModule{
+		{
+			Key: model.PluginKeyForm, Name: "表单中心", Icon: "📝",
+			Description: "表单设计、待办表单、我的记录、核销台与导出",
+			Version:     "1.0.0", Sort: 1, Status: model.StatusEnabled,
+			ScopeType: model.PluginScopeAll, Menus: formModuleMenus, Builtin: true,
+		},
+		{
+			Key: model.PluginKeyBooking, Name: "门店预约", Icon: "📅",
+			Description: "门店排班、时段预约与到店核销",
+			Version:     "1.0.0", Sort: 2, Status: model.StatusEnabled,
+			ScopeType: model.PluginScopeAll, Menus: bookingModuleMenus, Builtin: true,
+		},
+	}
+	if err := db.Create(&modules).Error; err != nil {
+		return fmt.Errorf("初始化插件模块失败: %w", err)
+	}
+	log.Printf("[seed] 已写入插件模块：%d 个", len(modules))
 	return nil
 }
 
@@ -35,6 +118,70 @@ func countOf(db *gorm.DB, m interface{}) int64 {
 	var n int64
 	_ = db.Model(m).Count(&n).Error
 	return n
+}
+
+// seedBooking 门店预约演示数据：给 3 家门店生成未来 7 天、每天 3 个时段，并放 1 条演示预约。
+func seedBooking(db *gorm.DB) error {
+	if countOf(db, &model.BookingShift{}) > 0 {
+		return nil
+	}
+	codes := []string{"SH001", "SH002", "GZ001"}
+	slots := []struct {
+		Start, End string
+		Capacity   int
+	}{
+		{"09:00", "10:00", 6},
+		{"10:30", "11:30", 6},
+		{"14:00", "15:00", 4},
+	}
+	now := time.Now()
+	shifts := make([]model.BookingShift, 0, len(codes)*7*len(slots))
+	for _, code := range codes {
+		var st model.Store
+		if err := db.Where("code = ?", code).First(&st).Error; err != nil {
+			continue
+		}
+		for d := 0; d < 7; d++ {
+			date := now.AddDate(0, 0, d).Format("2006-01-02")
+			for _, sl := range slots {
+				shifts = append(shifts, model.BookingShift{
+					StoreID: st.ID, StoreCode: st.Code, StoreName: st.Name,
+					ShiftDate: date, StartTime: sl.Start, EndTime: sl.End,
+					Capacity: sl.Capacity, Status: model.StatusEnabled,
+					Remark: "演示排班",
+				})
+			}
+		}
+	}
+	if len(shifts) == 0 {
+		return nil
+	}
+	if err := db.Create(&shifts).Error; err != nil {
+		return fmt.Errorf("初始化门店排班失败: %w", err)
+	}
+
+	// 演示预约：张三预约明天上海南京东路店 09:00-10:00
+	var emp model.Employee
+	if err := db.Where("employee_no = ?", "E1001").First(&emp).Error; err == nil {
+		var sh model.BookingShift
+		tomorrow := now.AddDate(0, 0, 1).Format("2006-01-02")
+		if err := db.Where("store_code = ? AND shift_date = ? AND start_time = ?", "SH001", tomorrow, "09:00").
+			First(&sh).Error; err == nil {
+			code := fmt.Sprintf("YY%s30001", now.Format("060102"))
+			order := model.BookingOrder{
+				Code: code, ShiftID: sh.ID, StoreID: sh.StoreID, StoreCode: sh.StoreCode, StoreName: sh.StoreName,
+				ShiftDate: sh.ShiftDate, StartTime: sh.StartTime, EndTime: sh.EndTime,
+				EmployeeID: emp.ID, EmployeeName: emp.Name, EmployeeNo: emp.EmployeeNo, Mobile: emp.Mobile,
+				Status: model.BookingStatusBooked, Remark: "演示预约：到店办理业务",
+			}
+			if err := db.Create(&order).Error; err == nil {
+				_ = db.Model(&model.BookingShift{}).Where("id = ?", sh.ID).
+					UpdateColumn("booked", gorm.Expr("booked + 1")).Error
+			}
+		}
+	}
+	log.Printf("[seed] 已写入门店排班：%d 个时段", len(shifts))
+	return nil
 }
 
 func seedDepts(db *gorm.DB) error {
@@ -424,3 +571,77 @@ func seedSubmissions(db *gorm.DB) error {
 }
 
 func floatPtr(f float64) *float64 { return &f }
+
+// seedWorkbench 工作台演示数据：两个分类 + 若干入口（含内部页面与外部系统）。
+// 入口地址支持 {userid} 等占位符；打开时还会自动追加授权参数（工号 + 时间戳 + 签名）。
+func seedWorkbench(db *gorm.DB) error {
+	if countOf(db, &model.WorkbenchCategory{}) > 0 {
+		// 老库升级：补齐「门店预约」入口（已存在同名入口则跳过）
+		var n int64
+		if err := db.Model(&model.WorkbenchApp{}).Where("name = ?", "门店预约").Count(&n).Error; err != nil {
+			return fmt.Errorf("检查工作台入口失败: %w", err)
+		}
+		if n == 0 {
+			var cat model.WorkbenchCategory
+			if err := db.Order("sort ASC, id ASC").First(&cat).Error; err == nil {
+				app := model.WorkbenchApp{
+					CategoryID: cat.ID, CategoryName: cat.Name, Name: "门店预约", Icon: "📅", Color: "#ec4899",
+					ModuleKey: model.PluginKeyBooking, URL: "/#/booking", OpenType: model.WorkbenchOpenSelf,
+					Sort: 9, Status: model.StatusEnabled, Remark: "选择门店与时段预约到店",
+				}
+				if err := db.Create(&app).Error; err != nil {
+					return fmt.Errorf("补齐工作台入口失败: %w", err)
+				}
+			}
+		}
+		return nil
+	}
+	cats := []model.WorkbenchCategory{
+		{Name: "常用工具", Icon: "🧰", Sort: 1, Status: model.StatusEnabled, Remark: "日常最常用的入口"},
+		{Name: "业务系统", Icon: "🗂", Sort: 2, Status: model.StatusEnabled, Remark: "内部业务系统"},
+	}
+	if err := db.Create(&cats).Error; err != nil {
+		return fmt.Errorf("初始化工作台分类失败: %w", err)
+	}
+
+	apps := []model.WorkbenchApp{
+		{CategoryID: cats[0].ID, CategoryName: cats[0].Name, Name: "待办表单", Icon: "📝", Color: "#1677ff",
+			ModuleKey: model.PluginKeyForm,
+			URL:       "/#/forms", OpenType: model.WorkbenchOpenSelf, Sort: 1, Status: model.StatusEnabled, Remark: "我要填写的表单"},
+		{CategoryID: cats[0].ID, CategoryName: cats[0].Name, Name: "我的记录", Icon: "🗒", Color: "#16a34a",
+			ModuleKey: model.PluginKeyForm,
+			URL:       "/#/records", OpenType: model.WorkbenchOpenSelf, Sort: 2, Status: model.StatusEnabled, Remark: "查看我提交的记录"},
+		{CategoryID: cats[0].ID, CategoryName: cats[0].Name, Name: "核销台", Icon: "✅", Color: "#f59e0b",
+			ModuleKey: model.PluginKeyForm,
+			URL:       "/#/verify", OpenType: model.WorkbenchOpenSelf, Sort: 3, Status: model.StatusEnabled, Remark: "输入核销码/姓名/手机号查询核销"},
+		{CategoryID: cats[0].ID, CategoryName: cats[0].Name, Name: "企业微信", Icon: "💬", Color: "#07c160",
+			URL: "https://work.weixin.qq.com/", OpenType: model.WorkbenchOpenBlank, Sort: 4, Status: model.StatusEnabled, Remark: "外部系统示例"},
+		{CategoryID: cats[1].ID, CategoryName: cats[1].Name, Name: "数据看板", Icon: "📊", Color: "#7c3aed",
+			URL: "https://example.com/dashboard?from=workbench", OpenType: model.WorkbenchOpenBlank, Sort: 1,
+			Status: model.StatusEnabled, Remark: "会追加 userid / sign 等授权参数"},
+		{CategoryID: cats[1].ID, CategoryName: cats[1].Name, Name: "门店预约", Icon: "📅", Color: "#ec4899",
+			ModuleKey: model.PluginKeyBooking,
+			URL:       "/#/booking", OpenType: model.WorkbenchOpenSelf, Sort: 0, Status: model.StatusEnabled, Remark: "选择门店与时段预约到店"},
+		{CategoryID: cats[1].ID, CategoryName: cats[1].Name, Name: "OA 审批", Icon: "🧾", Color: "#0ea5e9",
+			URL: "https://example.com/oa?sso=1", OpenType: model.WorkbenchOpenBlank, Sort: 2,
+			Status: model.StatusEnabled, Remark: "占位示例，可在后台改成真实地址"},
+	}
+	if err := db.Create(&apps).Error; err != nil {
+		return fmt.Errorf("初始化工作台入口失败: %w", err)
+	}
+
+	// 演示「可见范围」：数据看板只对「华东大区」（含下级）可见
+	var east model.Department
+	if err := db.Where("code = ?", "EAST").First(&east).Error; err == nil && east.ID > 0 {
+		if err := db.Model(&model.WorkbenchApp{}).Where("name = ?", "数据看板").Updates(map[string]interface{}{
+			"scope_type":     model.WorkbenchScopeDept,
+			"scope_dept_ids": fmt.Sprintf("%d", east.ID),
+			"remark":         "会追加 userid / sign 等授权参数；示例：仅华东大区可见",
+		}).Error; err != nil {
+			return fmt.Errorf("初始化工作台可见范围失败: %w", err)
+		}
+	}
+
+	log.Printf("[seed] 已写入工作台：%d 个分类 / %d 个入口", len(cats), len(apps))
+	return nil
+}

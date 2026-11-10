@@ -19,6 +19,9 @@ type Services struct {
 	Upload     *UploadService
 	Import     *ImportService
 	Log        *LogService
+	Workbench  *WorkbenchService
+	Plugin     *PluginService
+	Booking    *BookingService
 }
 
 // New 组装全部服务。
@@ -35,6 +38,8 @@ func New(repos *repository.Repos, cfg *config.Config, jwtMgr *jwtutil.Manager) *
 	upload := NewUploadService(repos, cfg)
 	importSvc := NewImportService(repos, org)
 	logSvc := NewLogService(repos.Log)
+	plugin := NewPluginService(repos)
+	workbench := NewWorkbenchService(repos, cfg, org, plugin)
 
 	return &Services{
 		Setting:    setting,
@@ -48,5 +53,8 @@ func New(repos *repository.Repos, cfg *config.Config, jwtMgr *jwtutil.Manager) *
 		Upload:     upload,
 		Import:     importSvc,
 		Log:        logSvc,
+		Workbench:  workbench,
+		Plugin:     plugin,
+		Booking:    NewBookingService(repos),
 	}
 }

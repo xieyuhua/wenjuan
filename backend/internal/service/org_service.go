@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -20,6 +21,9 @@ type OrgService struct {
 	repos *repository.Repos
 	cfg   *config.Config
 	wecom WeComClient
+
+	syncMu  sync.Mutex    // 通讯录同步任务锁
+	syncJob *SyncProgress // 最近一次同步任务快照
 }
 
 func NewOrgService(repos *repository.Repos, cfg *config.Config, wecom WeComClient) *OrgService {
@@ -498,75 +502,19 @@ func (s *OrgService) fillStoreSnapshot(e *model.Employee, storeID uint64, storeC
 
 // SyncResult 同步结果
 type SyncResult struct {
-	DeptCreated int `json:"deptCreated"`
-	DeptUpdated int `json:"deptUpdated"`
-	UserCreated int `json:"userCreated"`
-	UserUpdated int `json:"userUpdated"`
+	DeptCreated  int   `json:"deptCreated"`
+	DeptUpdated  int   `json:"deptUpdated"`
+	UserCreated  int   `json:"userCreated"`
+	UserUpdated  int   `json:"userUpdated"`
+	UserDisabled int   `json:"userDisabled"`
+	DeptTotal    int   `json:"deptTotal"`
+	UserTotal    int   `json:"userTotal"`
+	DurationMs   int64 `json:"durationMs"`
 }
 
-// SyncFromWeCom 从企业微信同步部门与成员。
+// SyncFromWeCom 同步部门与成员（同步调用，内部复用异步引擎；接口层请用 StartSyncFromWeCom）。
 func (s *OrgService) SyncFromWeCom() (*SyncResult, error) {
-	if s.wecom == nil || !s.wecom.Enabled() {
-		return nil, apperr.BadRequest("未配置企业微信，无法同步通讯录")
-	}
-	res := &SyncResult{}
-	depts, err := s.wecom.GetDeptList()
-	if err != nil {
-		return nil, apperr.Internal("获取企业微信部门失败: %v", err)
-	}
-	// 按层级深度排序，保证父级先落库
-	sort.Slice(depts, func(i, j int) bool { return depts[i].ParentID < depts[j].ParentID })
-
-	wecomToLocal := make(map[int64]uint64, len(depts))
-	for _, wd := range depts {
-		exist := s.findDeptByWeComID(wd.ID)
-		if exist != nil {
-			exist.Name = wd.Name
-			if wd.ParentID > 0 {
-				if pid, ok := wecomToLocal[wd.ParentID]; ok && pid != exist.ParentID {
-					exist.ParentID = pid
-				}
-			}
-			if err := s.repos.Dept.Save(exist); err != nil {
-				return nil, err
-			}
-			wecomToLocal[wd.ID] = exist.ID
-			res.DeptUpdated++
-			continue
-		}
-		parentID := uint64(0)
-		if pid, ok := wecomToLocal[wd.ParentID]; ok {
-			parentID = pid
-		}
-		d, err := s.CreateDept(dto.DeptUpsertReq{
-			ParentID: parentID, Name: wd.Name, Status: model.StatusEnabled, WeComDeptID: wd.ID,
-		})
-		if err != nil {
-			return nil, err
-		}
-		wecomToLocal[wd.ID] = d.ID
-		res.DeptCreated++
-	}
-
-	for _, wd := range depts {
-		users, err := s.wecom.GetDeptUsers(wd.ID)
-		if err != nil {
-			continue
-		}
-		localDeptID := wecomToLocal[wd.ID]
-		for _, u := range users {
-			created, err := s.upsertWeComUser(u, localDeptID)
-			if err != nil {
-				continue
-			}
-			if created {
-				res.UserCreated++
-			} else {
-				res.UserUpdated++
-			}
-		}
-	}
-	return res, nil
+	return s.syncFromWeCom(false, nil)
 }
 
 func (s *OrgService) findDeptByWeComID(id int64) *model.Department {

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { authApi } from '@/api'
 import { clearToken, getToken, setToken } from '@/api/http'
+import { useAppStore } from '@/stores/app'
 import type { Profile } from '@/types'
 
 export const useUserStore = defineStore('user', {
@@ -19,6 +20,8 @@ export const useUserStore = defineStore('user', {
       this.token = res.token
       this.profile = res.profile
       setToken(res.token)
+      // 换人登录后重新拉取可用的插件模块
+      useAppStore().resetModules()
     },
     async loginByPassword(username: string, password: string) {
       const res = await authApi.login(username, password)
@@ -43,6 +46,7 @@ export const useUserStore = defineStore('user', {
       clearToken()
       this.token = ''
       this.profile = null
+      useAppStore().resetModules()
     }
   }
 })
