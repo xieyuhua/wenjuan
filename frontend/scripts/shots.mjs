@@ -113,6 +113,8 @@ async function main() {
     mobile: false
   })
   await shot('10-admin-appearance', '/admin/appearance', { token: admin.token, width: 1440, height: 900, mobile: false })
+  // 表单中心装修（属于表单中心插件，菜单在 📝 表单中心 下）
+  await shot('26-admin-appearance-form', '/admin/appearance/form', { token: admin.token, width: 1440, height: 1000, mobile: false })
   await shot('11-admin-org', '/admin/org', { token: admin.token, width: 1440, height: 900, mobile: false })
   await shot('12-home-tablet', '/', { token: admin.token, width: 768, height: 900, mobile: true })
 

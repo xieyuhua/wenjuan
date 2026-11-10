@@ -649,6 +649,13 @@ Excel 结构：
 }
 ```
 
+装修配置前端拆成两个页面，但**共用这一个接口、同一份配置**，保存时只提交本页字段（另一页字段原样回传，不会被覆盖）：
+
+| 页面 | 路由 | 负责字段 | 归属 |
+| --- | --- | --- | --- |
+| 工作台装修 | `/admin/appearance` | `siteName` / `logoUrl` / `themeColor` / `bgColor` / `footerText` | 平台级，不受插件开关影响 |
+| 表单中心装修 | `/admin/appearance/form` | `homeTitle` / `homeSubtitle` / `bannerUrl` / `notice` / `showNotice` / `showSearch` / `cardColumns` / `cardRadius` | 表单中心插件（菜单项在 `plugin_modules.menus` 里，模块停用或越权时页面不可进） |
+
 ### 3.9 审计日志
 
 `GET /admin/logs?page=1&pageSize=20&action=&username=&startDate=&endDate=`

@@ -45,7 +45,13 @@ const router = createRouter({
         { path: 'submissions', name: 'admin-submissions', component: () => import('@/views/admin/SubmissionList.vue'), meta: { title: '提交记录', module: FORM } },
         { path: 'stores', name: 'admin-stores', component: () => import('@/views/admin/StoreList.vue'), meta: { title: '门店管理' } },
         { path: 'org', name: 'admin-org', component: () => import('@/views/admin/OrgStructure.vue'), meta: { title: '组织架构' } },
-        { path: 'appearance', name: 'admin-appearance', component: () => import('@/views/admin/Appearance.vue'), meta: { title: '装修设置' } },
+        { path: 'appearance', name: 'admin-appearance', component: () => import('@/views/admin/AppearanceWorkbench.vue'), meta: { title: '工作台装修' } },
+        {
+          path: 'appearance/form',
+          name: 'admin-appearance-form',
+          component: () => import('@/views/admin/AppearanceForm.vue'),
+          meta: { title: '表单中心装修', module: FORM }
+        },
         { path: 'workbench', name: 'admin-workbench', component: () => import('@/views/admin/WorkbenchAdmin.vue'), meta: { title: '工作台维护' } },
         { path: 'plugins', name: 'admin-plugins', component: () => import('@/views/admin/PluginsAdmin.vue'), meta: { title: '插件模块' } },
         { path: 'settings', name: 'admin-settings', component: () => import('@/views/admin/Settings.vue'), meta: { title: '系统设置' } },

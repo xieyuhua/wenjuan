@@ -1,17 +1,25 @@
 package database
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"sort"
+	"strconv"
+	"strings"
 
 	"formcenter/internal/model"
 	"gorm.io/gorm"
 )
 
 // 内置模块的管理端菜单（左侧二级菜单）
+// 表单中心自带「装修设置」——待办表单页的标题 / Banner / 公告 / 卡片样式属于表单中心，
+// 与平台级「工作台装修」（站点名称 / Logo / 主题色 / 页脚）分开管理。
 const formModuleMenus = `[{"path":"/admin/dashboard","title":"概览","icon":"DataBoard","sort":1},` +
 	`{"path":"/admin/forms","title":"表单管理","icon":"Document","sort":2},` +
-	`{"path":"/admin/submissions","title":"提交记录","icon":"Tickets","sort":3}]`
+	`{"path":"/admin/submissions","title":"提交记录","icon":"Tickets","sort":3},` +
+	`{"path":"/admin/appearance/form","title":"装修设置","icon":"Brush","sort":4}]`
 
 // 门店预约与排班模块的管理端菜单
 const bookingModuleMenus = `[{"path":"/admin/booking/shifts","title":"排班管理","icon":"Calendar","sort":1},` +
@@ -42,6 +50,10 @@ func seedPlugins(db *gorm.DB) error {
 				Update("sort", b.sort).Error; err != nil {
 				return fmt.Errorf("修正插件模块排序失败: %w", err)
 			}
+		}
+		// 老库升级：给表单中心补上「装修设置」菜单（表单中心的装修独立于工作台装修）
+		if err := ensureFormAppearanceMenu(db); err != nil {
+			return err
 		}
 		// 老库升级：新增的「门店预约与排班」模块（已存在则跳过）
 		var n int64
@@ -80,4 +92,60 @@ func seedPlugins(db *gorm.DB) error {
 	}
 	log.Printf("[seed] 已写入插件模块：%d 个", len(modules))
 	return nil
+}
+
+// ensureFormAppearanceMenu 给已有的表单中心模块补上「装修设置」菜单项。
+// 只在缺失时追加，并顺手按 sort 归一化顺序；不删除、不重命名后台自己加的其它菜单。
+func ensureFormAppearanceMenu(db *gorm.DB) error {
+	var m model.PluginModule
+	if err := db.Where("`key` = ?", model.PluginKeyForm).First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return fmt.Errorf("读取表单中心模块失败: %w", err)
+	}
+	items := []map[string]interface{}{}
+	if strings.TrimSpace(m.Menus) != "" {
+		if err := json.Unmarshal([]byte(m.Menus), &items); err != nil {
+			items = []map[string]interface{}{}
+		}
+	}
+	if !strings.Contains(m.Menus, "/admin/appearance/form") {
+		items = append(items, map[string]interface{}{
+			"path": "/admin/appearance/form", "title": "装修设置", "icon": "Brush", "sort": 4,
+		})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		return menuSort(items[i]["sort"]) < menuSort(items[j]["sort"])
+	})
+	buf, err := json.Marshal(items)
+	if err != nil {
+		return fmt.Errorf("生成表单中心菜单失败: %w", err)
+	}
+	if string(buf) == m.Menus {
+		return nil
+	}
+	if err := db.Model(&model.PluginModule{}).Where("id = ?", m.ID).Update("menus", string(buf)).Error; err != nil {
+		return fmt.Errorf("补齐表单中心装修菜单失败: %w", err)
+	}
+	return nil
+}
+
+// menuSort 菜单排序值可能是 int / float64 / string（后台编辑过的历史数据），统一成 float64
+func menuSort(v interface{}) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	case json.Number:
+		f, _ := n.Float64()
+		return f
+	case string:
+		f, _ := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f
+	}
+	return 0
 }

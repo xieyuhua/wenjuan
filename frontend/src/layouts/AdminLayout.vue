@@ -142,7 +142,7 @@ const menus = computed<MenuGroup[]>(() => {
       icon: Grid,
       items: [
         { path: '/admin/workbench', label: '工作台维护', icon: Grid },
-        { path: '/admin/appearance', label: '装修设置', icon: Brush }
+        { path: '/admin/appearance', label: '工作台装修', icon: Brush }
       ]
     }
   ]

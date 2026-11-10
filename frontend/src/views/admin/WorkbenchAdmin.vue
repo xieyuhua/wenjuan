@@ -46,7 +46,7 @@
         <div class="head-ops">
           <el-input v-model="keyword" placeholder="搜索名称 / 地址" clearable style="width: 190px" @keyup.enter="load" @clear="load" />
           <el-button @click="load">查询</el-button>
-          <el-button @click="router.push('/admin/appearance')">装修设置</el-button>
+          <el-button @click="router.push('/admin/appearance')">工作台装修</el-button>
           <el-button type="primary" @click="openAppDialog()">新增入口</el-button>
         </div>
       </div>
