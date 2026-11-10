@@ -88,8 +88,11 @@
           <span class="o-time">{{ o.shiftDate }} {{ o.startTime }}-{{ o.endTime }}</span>
           <span class="o-code">{{ o.code }}</span>
         </div>
-        <div v-if="o.employeeName && o.employeeId !== myId" class="o-line o-emp">
-          <span>预约人：{{ o.employeeName }}<em v-if="o.employeeNo"> · {{ o.employeeNo }}</em></span>
+        <div v-if="showBooker(o)" class="o-line o-emp">
+          <span>
+            预约人：{{ o.employeeName
+            }}<em v-if="o.employeeNo"> · {{ o.employeeNo }}</em><em v-else-if="o.source === 'guest'"> · 外部预约</em>
+          </span>
         </div>
         <div v-if="o.remark" class="o-remark">备注：{{ o.remark }}</div>
         <div v-if="o.status === 'canceled'" class="o-cancel">已取消 · {{ o.cancelReason }}</div>
@@ -150,6 +153,12 @@ const checkinId = ref(0)
 
 const user = useUserStore()
 const myId = computed(() => Number(user.employee?.id || 0))
+// 非本人的预约（含外部预约：employeeId 为 0）都要标出预约人，方便门店员工核对
+function showBooker(o: BookingOrderView) {
+  if (!o.employeeName) return false
+  if (o.source === 'guest') return true
+  return Number(o.employeeId || 0) !== myId.value || myId.value === 0
+}
 
 // 门店预约权限（后台系统设置）：查看范围 + 能否在移动端确认到店
 const cfg = ref<{ viewMode: string; checkinEnabled: boolean; confirmMode: string }>({

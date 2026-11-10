@@ -630,8 +630,8 @@ Excel 结构：
 | `verify_mode` | 核销档位（字符串，非布尔）：`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同部门同事 / `dept` 本部门及下级 / `all` 该表单全部 |
 | `verify_roles` | 可核销他人记录的角色名单（逗号分隔，默认 `super_admin,admin,manager`），只影响 `dept` / `all` 两档 |
 | `booking_checkin` | 是否允许员工端确认到店（布尔，默认 `true`） |
-| `booking_mode` | 确认到店档位：`self` 仅本人 / `store` 本人或同门店员工 / `admin` 仅后台 |
-| `booking_view` | 员工端「我的预约」数据范围：`self` 只看自己的 / `store` 含同门店同事 |
+| `booking_mode` | 确认到店档位：`self` 仅本人 / `store` 本人或同门店员工（默认） / `admin` 仅后台 |
+| `booking_view` | 员工端「我的预约」数据范围：`self` 只看自己的 / `store` 含同门店同事与外部预约（默认） |
 | `booking_guest` | 是否开放外部预约（布尔，默认 `true`）；关闭后 `/public/booking/*` 除 `config` 外一律 `40000 当前未开放外部预约，请联系门店工作人员` |
 
 `GET/PUT /admin/settings` 与 `GET /public/config` 响应额外返回 `verifyMode`（当前生效的全局核销档位）与 `verifyRoles`（角色名单数组）、`bookingConfirm`（确认到店档位）、`bookingView`（预约查看范围），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局，取值同样为 `admin|self|peer|dept|all`）。表单档与角色档同时生效、只能更严格，两者都允许才能核销；后台账号（`manager` 及以上）在自己数据范围内不受角色名单限制。
@@ -850,12 +850,12 @@ Sheet 与表头：
 
 | 档位 | `checkin` 接口行为 |
 | --- | --- |
-| `self`（默认） | 仅预约人本人；他人调用 `40300 仅预约人本人可以确认到店` |
-| `store` | 预约人本人，或 `employees.store_id` 与预约门店相同的员工；否则 `40300 仅本门店员工或预约人本人可以确认到店` |
+| `self` | 仅预约人本人；他人调用 `40300 仅预约人本人可以确认到店` |
+| `store`（默认） | 预约人本人，或 `employees.store_id` 与预约门店相同的员工（含外部预约 `source=guest`，此时 `employee_id = 0`，只能由同门店员工确认）；否则 `40300 仅本门店员工或预约人本人可以确认到店` |
 | `admin` | 员工端一律拒绝：`40300 到店确认仅限后台操作，请联系门店工作人员` |
 | 开关关闭 | 直接拒绝（`switch.booking_checkin = false`） |
 
-管理员 / 超管始终可以确认；`switch.booking_view` 只影响员工端列表范围（`self` / `store`），不影响后台。
+管理员 / 超管始终可以确认；`switch.booking_view` 只影响员工端列表范围（`self` / `store`，默认 `store`，含同门店同事与外部预约），不影响后台。
 
 **管理端**
 

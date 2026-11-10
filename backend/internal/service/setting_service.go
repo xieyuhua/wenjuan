@@ -283,9 +283,9 @@ func defaults() []model.Setting {
 		{Group: GroupSwitch, Key: SwitchVerifyRoles, Value: DefaultVerifyRoles, ValueType: "string", Remark: "可核销他人记录的角色名单（逗号分隔），决定谁能全量核销"},
 		{Group: GroupSwitch, Key: SwitchRegister, Value: boolF, ValueType: "bool", Remark: "员工自主注册"},
 		{Group: GroupSwitch, Key: SwitchOrgSync, Value: boolT, ValueType: "bool", Remark: "企业微信通讯录同步"},
-		{Group: GroupSwitch, Key: SwitchBookingView, Value: BookingViewSelf, ValueType: "string", Remark: "门店预约移动端查看范围：self 仅本人 / store 同门店"},
+		{Group: GroupSwitch, Key: SwitchBookingView, Value: BookingViewStore, ValueType: "string", Remark: "门店预约移动端查看范围：self 仅本人 / store 同门店"},
 		{Group: GroupSwitch, Key: SwitchBookingCheckin, Value: boolT, ValueType: "bool", Remark: "门店预约允许移动端确认到店"},
-		{Group: GroupSwitch, Key: SwitchBookingMode, Value: BookingConfirmSelf, ValueType: "string", Remark: "门店预约确认到店档位：self 本人 / store 同门店员工 / admin 仅后台"},
+		{Group: GroupSwitch, Key: SwitchBookingMode, Value: BookingConfirmStore, ValueType: "string", Remark: "门店预约确认到店档位：self 本人 / store 同门店员工 / admin 仅后台"},
 		{Group: GroupSwitch, Key: SwitchBookingGuest, Value: boolT, ValueType: "bool", Remark: "门店预约开放外部预约（免登录，填姓名 + 手机号即可）"},
 
 		{Group: GroupAppearance, Key: "appearance.site_name", Value: "企业内部表单中心", Remark: "站点名称"},

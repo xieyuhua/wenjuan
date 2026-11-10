@@ -19,30 +19,41 @@
 
     <template v-else-if="tab === 'book'">
       <section class="gb-card">
-        <div class="gb-label">1. 选择门店</div>
-        <div class="chips">
-          <button
-            v-for="s in stores"
-            :key="s.id"
-            :class="['chip', storeId === s.id && 'active']"
-            @click="pickStore(s.id)"
-          >
-            {{ s.name }}<em v-if="s.city">{{ s.city }}</em>
-          </button>
+        <div class="gb-label">
+          1. 选择门店<span v-if="currentStore?.city" class="lbl-sub">{{ currentStore.city }}</span>
         </div>
+        <el-select
+          v-model="storeId"
+          placeholder="搜索门店名称"
+          filterable
+          class="store-select"
+          :no-match-text="'没有匹配的门店'"
+          @change="onStoreChange"
+        >
+          <el-option v-for="s in stores" :key="s.id" :label="s.name" :value="s.id">
+            <span>{{ s.name }}</span>
+            <span class="opt-tail">{{ s.code }}{{ s.city ? ' · ' + s.city : '' }}</span>
+          </el-option>
+        </el-select>
       </section>
 
       <section class="gb-card">
         <div class="gb-label">2. 选择日期</div>
-        <div class="chips">
-          <button v-for="d in dates" :key="d" :class="['chip', date === d && 'active']" @click="pickDate(d)">
-            {{ dayLabel(d) }}
+        <div ref="datesEl" class="g-dates">
+          <button
+            v-for="d in dates"
+            :key="d"
+            :class="['g-date', date === d && 'active']"
+            @click="pickDate(d)"
+          >
+            <em>{{ dayWeek(d) }}</em>
+            <b>{{ dayNum(d) }}</b>
           </button>
         </div>
       </section>
 
       <section class="gb-card">
-        <div class="gb-label">3. 选择时段</div>
+        <div class="gb-label">3. 选择时段<span v-if="date" class="lbl-sub">{{ dateText }}</span></div>
         <div v-if="shiftsLoading" class="gb-empty">加载中…</div>
         <div v-else-if="!shifts.length" class="gb-empty">当天暂无可预约时段，换个日期或门店看看</div>
         <div v-else class="slots">
@@ -160,11 +171,20 @@ const mineList = ref<BookingOrderView[]>([])
 
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
-function dayLabel(d: string) {
+const currentStore = computed(() => stores.value.find((s) => s.id === storeId.value) || null)
+
+const datesEl = ref<HTMLElement | null>(null)
+
+function dayWeek(d: string) {
   const dt = new Date(d + 'T00:00:00')
-  const mm = d.slice(5).replace('-', '/')
-  return `${mm} ${WEEK[dt.getDay()] || ''}`
+  return WEEK[dt.getDay()] || ''
 }
+
+function dayNum(d: string) {
+  return d.slice(5).replace('-', '/')
+}
+
+const dateText = computed(() => (date.value ? `${dayNum(date.value)} ${dayWeek(date.value)}` : ''))
 
 function statusText(s: string) {
   return { booked: '已预约', confirmed: '已确认', done: '已完成', canceled: '已取消' }[s] || s
@@ -203,9 +223,7 @@ async function loadShifts() {
   }
 }
 
-async function pickStore(id: number) {
-  if (storeId.value === id) return
-  storeId.value = id
+async function onStoreChange() {
   await loadShifts()
 }
 
@@ -213,6 +231,14 @@ async function pickDate(d: string) {
   if (date.value === d) return
   date.value = d
   await loadShifts()
+  scrollActiveDate()
+}
+
+function scrollActiveDate() {
+  const box = datesEl.value
+  if (!box) return
+  const el = box.querySelector<HTMLElement>('.g-date.active')
+  if (el) el.scrollIntoView({ block: 'nearest', inline: 'center' })
 }
 
 async function submit() {
@@ -336,15 +362,31 @@ onMounted(async () => {
   margin: 0 14px; background: #fff; border-radius: 14px; padding: 14px;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
 }
-.gb-label { font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 10px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip {
-  border: 1px solid #e2e8f0; background: #fff; color: #334155;
-  padding: 7px 12px; border-radius: 10px; font-size: 13px; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 5px;
+.gb-label {
+  display: flex; align-items: baseline; gap: 6px;
+  font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 10px;
 }
-.chip em { font-style: normal; font-size: 11px; color: #94a3b8; }
-.chip.active { border-color: var(--theme-color, #1677ff); color: var(--theme-color, #1677ff); background: #eff6ff; }
+.lbl-sub { margin-left: auto; font-weight: 400; font-size: 11.5px; color: #94a3b8; }
+.store-select { width: 100%; }
+.store-select :deep(.el-select__wrapper) { min-height: 40px; border-radius: 10px; }
+.opt-tail { float: right; margin-left: 10px; color: #94a3b8; font-size: 12px; }
+.g-dates {
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.g-dates::-webkit-scrollbar { display: none; }
+.g-date {
+  flex: 0 0 auto; width: 58px; padding: 7px 0; border-radius: 10px;
+  border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transition: all 0.15s; scroll-snap-align: center;
+}
+.g-date em { font-style: normal; font-size: 11px; }
+.g-date b { font-size: 13px; }
+.g-date.active {
+  background: var(--theme-color, #1677ff); border-color: var(--theme-color, #1677ff); color: #fff;
+}
 .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .slot {
   border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; padding: 10px;
