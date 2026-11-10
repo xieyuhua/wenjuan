@@ -31,6 +31,23 @@ const (
 	SwitchVerifyRoles   = "switch.verify_roles"   // 可核销他人记录的角色名单（逗号分隔），决定谁能「全部核销」
 	SwitchRegister      = "switch.register"       // 员工自主注册
 	SwitchOrgSync       = "switch.org_sync"       // 企业微信通讯录同步
+
+	SwitchBookingView    = "switch.booking_view"    // 门店预约：移动端可查看范围（self 仅本人 / store 同门店）
+	SwitchBookingCheckin = "switch.booking_checkin" // 门店预约：允许移动端确认到店
+	SwitchBookingMode    = "switch.booking_mode"    // 门店预约：确认到店权限档位（self 本人 / store 同门店员工 / admin 仅后台）
+)
+
+// 门店预约「确认到店」档位
+const (
+	BookingConfirmSelf  = "self"  // 仅预约人本人
+	BookingConfirmStore = "store" // 本人 + 同门店员工
+	BookingConfirmAdmin = "admin" // 仅后台
+)
+
+// 门店预约「查看范围」
+const (
+	BookingViewSelf  = "self"  // 只看自己的预约
+	BookingViewStore = "store" // 自己的 + 同门店的
 )
 
 // SettingService 系统设置与装修配置（内存缓存 + DB 持久化）
@@ -100,14 +117,15 @@ func (s *SettingService) Int(key string, def int) int {
 // Switches 返回全部开关状态。
 func (s *SettingService) Switches() map[string]bool {
 	return map[string]bool{
-		"wecomLogin":    s.Bool(SwitchWeComLogin, true),
-		"passwordLogin": s.Bool(SwitchPasswordLogin, true),
-		"formCenter":    s.Bool(SwitchFormCenter, true),
-		"selfView":      s.Bool(SwitchSelfView, true),
-		"export":        s.Bool(SwitchExport, true),
-		"verify":        s.Bool(SwitchVerify, true),
-		"register":      s.Bool(SwitchRegister, false),
-		"orgSync":       s.Bool(SwitchOrgSync, true),
+		"wecomLogin":     s.Bool(SwitchWeComLogin, true),
+		"passwordLogin":  s.Bool(SwitchPasswordLogin, true),
+		"formCenter":     s.Bool(SwitchFormCenter, true),
+		"selfView":       s.Bool(SwitchSelfView, true),
+		"export":         s.Bool(SwitchExport, true),
+		"verify":         s.Bool(SwitchVerify, true),
+		"register":       s.Bool(SwitchRegister, false),
+		"orgSync":        s.Bool(SwitchOrgSync, true),
+		"bookingCheckin": s.Bool(SwitchBookingCheckin, true),
 	}
 }
 
@@ -160,6 +178,32 @@ func (s *SettingService) VerifyRolesText() string { return strings.Join(s.Verify
 
 // DefaultVerifyRoles 默认允许核销他人记录的角色。
 const DefaultVerifyRoles = "super_admin,admin,manager"
+
+// BookingViewMode 门店预约：移动端可查看范围（self 仅本人 / store 同门店）。
+func (s *SettingService) BookingViewMode() string {
+	v := strings.ToLower(strings.TrimSpace(s.Get(SwitchBookingView)))
+	if v == BookingViewStore {
+		return BookingViewStore
+	}
+	return BookingViewSelf
+}
+
+// BookingCheckinEnabled 是否允许在移动端确认到店。
+func (s *SettingService) BookingCheckinEnabled() bool {
+	return s.Bool(SwitchBookingCheckin, true)
+}
+
+// BookingConfirmMode 门店预约：确认到店权限档位（self 本人 / store 同门店 / admin 仅后台）。
+func (s *SettingService) BookingConfirmMode() string {
+	switch strings.ToLower(strings.TrimSpace(s.Get(SwitchBookingMode))) {
+	case BookingConfirmStore:
+		return BookingConfirmStore
+	case BookingConfirmAdmin:
+		return BookingConfirmAdmin
+	default:
+		return BookingConfirmSelf
+	}
+}
 
 // Appearance 返回装修配置。
 func (s *SettingService) Appearance() dto.Appearance {
@@ -232,6 +276,9 @@ func defaults() []model.Setting {
 		{Group: GroupSwitch, Key: SwitchVerifyRoles, Value: DefaultVerifyRoles, ValueType: "string", Remark: "可核销他人记录的角色名单（逗号分隔），决定谁能全量核销"},
 		{Group: GroupSwitch, Key: SwitchRegister, Value: boolF, ValueType: "bool", Remark: "员工自主注册"},
 		{Group: GroupSwitch, Key: SwitchOrgSync, Value: boolT, ValueType: "bool", Remark: "企业微信通讯录同步"},
+		{Group: GroupSwitch, Key: SwitchBookingView, Value: BookingViewSelf, ValueType: "string", Remark: "门店预约移动端查看范围：self 仅本人 / store 同门店"},
+		{Group: GroupSwitch, Key: SwitchBookingCheckin, Value: boolT, ValueType: "bool", Remark: "门店预约允许移动端确认到店"},
+		{Group: GroupSwitch, Key: SwitchBookingMode, Value: BookingConfirmSelf, ValueType: "string", Remark: "门店预约确认到店档位：self 本人 / store 同门店员工 / admin 仅后台"},
 
 		{Group: GroupAppearance, Key: "appearance.site_name", Value: "企业内部表单中心", Remark: "站点名称"},
 		{Group: GroupAppearance, Key: "appearance.logo_url", Value: "", Remark: "站点 Logo"},

@@ -62,6 +62,47 @@
       <div class="mode-tip">{{ modeTip }}</div>
     </el-card>
 
+    <el-card shadow="never" class="panel p-booking">
+      <template #header>
+        <div class="head">
+          <b>门店预约权限</b>
+          <span class="text-light">控制员工端「门店预约」页面里能看到哪些预约、谁能点「确认到店」</span>
+        </div>
+      </template>
+      <div class="bk-row">
+        <div class="bk-label">
+          确认到店
+          <span class="text-light">谁可以在移动端把预约标记为「已到店」</span>
+        </div>
+        <el-radio-group
+          class="mode-group"
+          :model-value="app.bookingConfirm"
+          :disabled="savingBookingConfirm"
+          @change="saveBookingConfirm"
+        >
+          <el-radio-button value="self">仅本人</el-radio-button>
+          <el-radio-button value="store">本人 / 同门店员工</el-radio-button>
+          <el-radio-button value="admin">仅后台</el-radio-button>
+        </el-radio-group>
+      </div>
+      <div class="bk-row">
+        <div class="bk-label">
+          可查看范围
+          <span class="text-light">员工端「我的预约」列表的数据范围</span>
+        </div>
+        <el-radio-group
+          class="mode-group"
+          :model-value="app.bookingView"
+          :disabled="savingBookingView"
+          @change="saveBookingView"
+        >
+          <el-radio-button value="self">只看自己的</el-radio-button>
+          <el-radio-button value="store">自己的 + 同门店</el-radio-button>
+        </el-radio-group>
+      </div>
+      <div class="mode-tip">{{ bookingTip }}</div>
+    </el-card>
+
     <el-card shadow="never" class="panel p-basic">
       <template #header><b>基础信息</b></template>
       <el-form label-position="top">
@@ -156,6 +197,45 @@ async function saveVerifyRoles(v: string[]) {
   }
 }
 
+const savingBookingConfirm = ref(false)
+async function saveBookingConfirm(v: any) {
+  const value = ['self', 'store', 'admin'].includes(String(v)) ? String(v) : 'self'
+  savingBookingConfirm.value = true
+  try {
+    const res: any = await adminApi.updateSettings('switch', [{ key: 'switch.booking_mode', value }])
+    if (res?.bookingConfirm) app.bookingConfirm = res.bookingConfirm
+    else app.bookingConfirm = value as any
+    ElMessage.success('到店确认权限已更新')
+  } finally {
+    savingBookingConfirm.value = false
+  }
+}
+
+const savingBookingView = ref(false)
+async function saveBookingView(v: any) {
+  const value = String(v) === 'store' ? 'store' : 'self'
+  savingBookingView.value = true
+  try {
+    const res: any = await adminApi.updateSettings('switch', [{ key: 'switch.booking_view', value }])
+    if (res?.bookingView) app.bookingView = res.bookingView
+    else app.bookingView = value as any
+    ElMessage.success('预约查看范围已更新')
+  } finally {
+    savingBookingView.value = false
+  }
+}
+
+const bookingTip = computed(() => {
+  const confirm =
+    app.bookingConfirm === 'admin'
+      ? '员工端不显示「确认到店」按钮，由门店在后台「预约记录」里标记到店。'
+      : app.bookingConfirm === 'store'
+        ? '预约人本人可以确认到店，同一门店的员工（员工资料里设置了所属门店）也可以代为确认。'
+        : '只有预约人本人可以确认到店。'
+  const view = app.bookingView === 'store' ? '列表里能看到本门店的所有预约。' : '列表里只显示自己的预约。'
+  return `${confirm}${view}后台账号与管理员始终可以操作全部预约；已取消、已完成的预约不能再确认。`
+})
+
 const switchDefs = [
   { key: 'switch.wecom_login', name: 'wecomLogin', label: '企业微信登录', desc: '员工在企业微信中打开自动授权登录' },
   { key: 'switch.password_login', name: 'passwordLogin', label: '账号密码登录', desc: '外部网页 / 后台使用账号密码登录' },
@@ -163,6 +243,7 @@ const switchDefs = [
   { key: 'switch.self_view', name: 'selfView', label: '查看我的提交', desc: '员工可查看本人提交记录' },
   { key: 'switch.export', name: 'export', label: '导出功能', desc: '允许导出提交数据（Excel，含组织层级）' },
   { key: 'switch.verify', name: 'verify', label: '核销功能', desc: '关闭后无法核销 / 驳回记录' },
+  { key: 'switch.booking_checkin', name: 'bookingCheckin', label: '移动端确认到店', desc: '关闭后门店预约只能在后台标记到店' },
   { key: 'switch.org_sync', name: 'orgSync', label: '企微通讯录同步', desc: '允许从企业微信同步部门与成员' },
   { key: 'switch.register', name: 'register', label: '员工自主注册', desc: '开启后允许员工自行注册账号' }
 ]
@@ -197,6 +278,9 @@ onMounted(async () => {
     app.switches = { ...app.switches, ...(res.switches || {}) }
     if (res.verifyMode) app.verifyMode = res.verifyMode as VerifyMode
     if (Array.isArray(res.verifyRoles)) app.verifyRoles = res.verifyRoles
+    if (res.bookingView) app.bookingView = res.bookingView === 'store' ? 'store' : 'self'
+    if (res.bookingConfirm)
+      app.bookingConfirm = ['self', 'store', 'admin'].includes(res.bookingConfirm) ? res.bookingConfirm : 'self'
     const basic = (res.settings || []).find((x: any) => x.key === 'basic.company_name')
     if (basic) companyName.value = basic.value
   } catch {
@@ -221,6 +305,32 @@ onMounted(async () => {
 
 .p-verify {
   grid-column: span 12;
+}
+
+.p-booking {
+  grid-column: span 12;
+}
+
+.bk-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.bk-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  flex: 0 0 190px;
+}
+
+.bk-row .mode-group {
+  flex: 1 1 320px;
 }
 
 .p-basic {

@@ -21,12 +21,14 @@ const router = createRouter({
       component: () => import('@/layouts/MobileLayout.vue'),
       children: [
         { path: '', name: 'workbench', component: () => import('@/views/Workbench.vue'), meta: { title: '工作台', tab: 'workbench' } },
-        { path: 'forms', name: 'home', component: () => import('@/views/Home.vue'), meta: { title: '待办表单', tab: 'home', module: FORM } },
+        // 底部 Tab 只有「工作台 / 我的」，表单 / 记录 / 核销 / 预约都从工作台入口进入，
+        // 这些页面仍显示底栏但高亮「工作台」（见 MobileLayout 的 SUB_PATHS）
+        { path: 'forms', name: 'home', component: () => import('@/views/Home.vue'), meta: { title: '待办表单', tab: 'workbench', module: FORM } },
         { path: 'forms/:id', name: 'form-fill', component: () => import('@/views/FormFill.vue'), meta: { title: '填写表单', module: FORM } },
-        { path: 'records', name: 'records', component: () => import('@/views/MyRecords.vue'), meta: { title: '我的记录', tab: 'records', module: FORM } },
+        { path: 'records', name: 'records', component: () => import('@/views/MyRecords.vue'), meta: { title: '我的记录', tab: 'workbench', module: FORM } },
         { path: 'records/:id', name: 'record-detail', component: () => import('@/views/RecordDetail.vue'), meta: { title: '记录详情', module: FORM } },
-        { path: 'verify', name: 'verify-desk', component: () => import('@/views/VerifyDesk.vue'), meta: { title: '核销台', tab: 'verify', module: FORM } },
-        { path: 'booking', name: 'booking', component: () => import('@/views/Booking.vue'), meta: { title: '门店预约', module: BOOKING } },
+        { path: 'verify', name: 'verify-desk', component: () => import('@/views/VerifyDesk.vue'), meta: { title: '核销台', tab: 'workbench', module: FORM } },
+        { path: 'booking', name: 'booking', component: () => import('@/views/Booking.vue'), meta: { title: '门店预约', tab: 'workbench', module: BOOKING } },
         { path: 'profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { title: '我的', tab: 'profile' } }
       ]
     },

@@ -44,6 +44,10 @@ export const useAppStore = defineStore('app', {
     verifyMode: 'admin' as VerifyMode,
     /** 可核销他人记录的角色名单（决定谁能全量核销） */
     verifyRoles: ['super_admin', 'admin', 'manager'] as string[],
+    /** 门店预约：移动端可查看范围（self 仅本人 / store 同门店） */
+    bookingView: 'self' as 'self' | 'store',
+    /** 门店预约：确认到店档位（self 本人 / store 同门店员工 / admin 仅后台） */
+    bookingConfirm: 'self' as 'self' | 'store' | 'admin',
     /** 当前登录人可用的插件模块（表单中心 / 后续新插件） */
     modules: [] as PluginModule[],
     modulesLoaded: false
@@ -63,6 +67,8 @@ export const useAppStore = defineStore('app', {
         this.switches = { ...defaultSwitches, ...(cfg.switches || {}) }
         this.verifyMode = (cfg.verifyMode || 'admin') as VerifyMode
         if (Array.isArray(cfg.verifyRoles)) this.verifyRoles = cfg.verifyRoles
+        this.bookingView = cfg.bookingView === 'store' ? 'store' : 'self'
+        this.bookingConfirm = cfg.bookingConfirm === 'store' || cfg.bookingConfirm === 'admin' ? cfg.bookingConfirm : 'self'
         this.applyTheme()
         this.loaded = true
         if (document.title !== this.appearance.siteName) document.title = this.appearance.siteName

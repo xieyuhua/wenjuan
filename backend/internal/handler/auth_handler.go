@@ -131,16 +131,18 @@ func (h *AuthHandler) PublicConfig(c *gin.Context) {
 	switches := h.svc.Setting.Switches()
 	appearance := h.svc.Setting.Appearance()
 	resp := gin.H{
-		"switches":      switches,
-		"appearance":    appearance,
-		"companyName":   h.svc.Setting.GetOr("basic.company_name", "示例企业有限公司"),
-		"siteName":      appearance.SiteName,
-		"verifyMode":    h.svc.Setting.VerifyMode(),
-		"verifyRoles":   h.svc.Setting.VerifyRoles(),
-		"mockLogin":     h.svc.WeCom.Mock(),
-		"wecomEnabled":  h.svc.WeCom.Enabled(),
-		"env":           h.cfg.App.Env,
-		"serverTime":    time.Now().Format(time.DateTime),
+		"switches":       switches,
+		"appearance":     appearance,
+		"companyName":    h.svc.Setting.GetOr("basic.company_name", "示例企业有限公司"),
+		"siteName":       appearance.SiteName,
+		"verifyMode":     h.svc.Setting.VerifyMode(),
+		"verifyRoles":    h.svc.Setting.VerifyRoles(),
+		"bookingView":    h.svc.Setting.BookingViewMode(),
+		"bookingConfirm": h.svc.Setting.BookingConfirmMode(),
+		"mockLogin":      h.svc.WeCom.Mock(),
+		"wecomEnabled":   h.svc.WeCom.Enabled(),
+		"env":            h.cfg.App.Env,
+		"serverTime":     time.Now().Format(time.DateTime),
 		"mockLoginUsers": mockLoginUsers,
 	}
 	response.OK(c, resp)

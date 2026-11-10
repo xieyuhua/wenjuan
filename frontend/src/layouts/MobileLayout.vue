@@ -5,10 +5,16 @@
     </router-view>
 
     <nav v-if="showTab" class="tabbar">
-      <router-link v-for="t in tabs" :key="t.name" :to="t.path" class="tab" :class="{ active: isActive(t.path) }">
+      <router-link
+        v-for="t in tabs"
+        :key="t.name"
+        :to="t.path"
+        class="tab"
+        :class="{ active: isActive(t.path) }"
+      >
         <el-icon :size="21"><component :is="t.icon" /></el-icon>
         <span>{{ t.label }}</span>
-        <i v-if="t.name === 'records' && pendingCount > 0" class="dot"></i>
+        <i v-if="t.name === 'workbench' && pendingCount > 0" class="dot"></i>
       </router-link>
     </nav>
   </div>
@@ -17,40 +23,31 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { House, Tickets, User, CircleCheck, Grid } from '@element-plus/icons-vue'
+import { User, Grid } from '@element-plus/icons-vue'
 import { formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
-import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const app = useAppStore()
-const user = useUserStore()
 const pendingCount = ref(0)
 
-// 核销台入口：核销功能开启，且（允许本人/同事核销 或 当前账号是后台账号）
-const showVerifyTab = computed(
-  () => app.switches.verify && (app.verifyMode !== 'admin' || user.isAdmin)
-)
+// 表单 / 记录 / 核销 不再占底部 Tab，统一由工作台入口进入（见工作台 tiles）
+// 底部只保留 工作台 / 我的，各功能页带返回按钮回到工作台
+const tabs = [
+  { name: 'workbench', label: '工作台', path: '/', icon: Grid },
+  { name: 'profile', label: '我的', path: '/profile', icon: User }
+]
 
-// 表单中心是插件模块：模块停用或当前人无权限时，相关 tab 一并隐藏
-const hasForm = computed(() => app.hasModule('form'))
-
-const tabs = computed(() => {
-  const base = [{ name: 'workbench', label: '工作台', path: '/', icon: Grid }]
-  if (hasForm.value) {
-    base.push({ name: 'home', label: '表单', path: '/forms', icon: House })
-    base.push({ name: 'records', label: '记录', path: '/records', icon: Tickets })
-  }
-  if (hasForm.value && showVerifyTab.value) {
-    base.push({ name: 'verify', label: '核销', path: '/verify', icon: CircleCheck })
-  }
-  base.push({ name: 'profile', label: '我的', path: '/profile', icon: User })
-  return base
-})
+// 这些页面从工作台进入，底部高亮仍落在「工作台」
+const SUB_PATHS = ['/forms', '/records', '/verify', '/booking']
 
 const showTab = computed(() => !!route.meta.tab)
-const isActive = (path: string) =>
-  path === '/' ? route.path === '/' || route.path === '' : route.path === path || route.path.startsWith(path + '/')
+const isActive = (path: string) => {
+  if (path !== '/') return route.path === path || route.path.startsWith(path + '/')
+  const p = route.path || '/'
+  if (p === '/' || p === '') return true
+  return SUB_PATHS.some((s) => p === s || p.startsWith(s + '/'))
+}
 
 async function loadSummary() {
   if (!app.switches.selfView) return

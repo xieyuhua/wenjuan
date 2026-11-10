@@ -59,26 +59,56 @@
       </div>
     </section>
 
-    <section class="card">
+    <section ref="mineEl" class="card">
       <div class="sec-head">
         <span class="sec-title">我的预约</span>
-        <span class="sec-sub">共 {{ mine.length }} 条</span>
+        <span class="sec-sub">{{ mineSub }}</span>
       </div>
-      <el-empty v-if="!mine.length" description="还没有预约记录" :image-size="72" />
-      <div v-for="o in mine" :key="o.id" class="order" :class="{ 'is-canceled': o.status === 'canceled' }">
+      <div class="b-filters">
+        <span
+          v-for="t in mineTabs"
+          :key="t.value"
+          class="b-filter"
+          :class="{ active: mineFilter === t.value }"
+          @click="mineFilter = t.value"
+        >{{ t.label }} {{ countOf(t.value) }}</span>
+      </div>
+      <el-empty v-if="!filteredMine.length" description="还没有预约记录" :image-size="72" />
+      <div
+        v-for="o in filteredMine"
+        :key="o.id"
+        class="order"
+        :class="{ 'is-canceled': o.status === 'canceled', 'is-done': o.status === 'done' }"
+      >
         <div class="o-head">
           <span class="o-store">{{ o.storeName }}</span>
-          <span class="chip" :class="'chip-' + o.status">{{ statusText(o.status) }}</span>
+          <span class="chip" :class="'chip-' + o.status">{{ o.statusLabel || statusText(o.status) }}</span>
         </div>
         <div class="o-line">
           <span class="o-time">{{ o.shiftDate }} {{ o.startTime }}-{{ o.endTime }}</span>
           <span class="o-code">{{ o.code }}</span>
         </div>
+        <div v-if="o.employeeName && o.employeeId !== myId" class="o-line o-emp">
+          <span>预约人：{{ o.employeeName }}<em v-if="o.employeeNo"> · {{ o.employeeNo }}</em></span>
+        </div>
         <div v-if="o.remark" class="o-remark">备注：{{ o.remark }}</div>
         <div v-if="o.status === 'canceled'" class="o-cancel">已取消 · {{ o.cancelReason }}</div>
+        <div v-if="o.status === 'done'" class="o-cancel o-done">已到店确认<em v-if="o.operatorName"> · {{ o.operatorName }} 操作</em></div>
         <div class="o-actions">
           <el-button
-            v-if="o.status === 'booked' || o.status === 'confirmed'"
+            v-if="o.canCheckin"
+            type="primary"
+            size="small"
+            round
+            :loading="checkinId === o.id"
+            @click="checkin(o)"
+          >确认到店</el-button>
+          <span
+            v-else-if="o.checkinReason && (o.status === 'booked' || o.status === 'confirmed')"
+            class="o-hint"
+          >{{ o.checkinReason }}</span>
+          <el-button
+            v-if="o.canCancel !== false && (o.status === 'booked' || o.status === 'confirmed')"
             size="small"
             text
             type="danger"
@@ -107,14 +137,47 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi } from '@/api'
-import type { BookingOrder, BookingShift, BookingStore } from '@/types'
+import { useUserStore } from '@/stores/user'
+import type { BookingOrderView, BookingShift, BookingStore } from '@/types'
 
 const stores = ref<BookingStore[]>([])
 const storeId = ref<number | undefined>()
 const shifts = ref<BookingShift[]>([])
-const mine = ref<BookingOrder[]>([])
+const mine = ref<BookingOrderView[]>([])
 const date = ref('')
 const shiftLoading = ref(false)
+const checkinId = ref(0)
+
+const user = useUserStore()
+const myId = computed(() => Number(user.employee?.id || 0))
+
+// 门店预约权限（后台系统设置）：查看范围 + 能否在移动端确认到店
+const cfg = ref<{ viewMode: string; checkinEnabled: boolean; confirmMode: string }>({
+  viewMode: 'self',
+  checkinEnabled: true,
+  confirmMode: 'self'
+})
+
+type MineTab = 'all' | 'active' | 'done' | 'canceled'
+const mineFilter = ref<MineTab>('all')
+const mineTabs: { label: string; value: MineTab }[] = [
+  { label: '全部', value: 'all' },
+  { label: '待使用', value: 'active' },
+  { label: '已完成', value: 'done' },
+  { label: '已取消', value: 'canceled' }
+]
+
+function inTab(o: BookingOrderView, tab: MineTab) {
+  if (tab === 'all') return true
+  if (tab === 'active') return o.status === 'booked' || o.status === 'confirmed'
+  return o.status === tab
+}
+
+const countOf = (tab: MineTab) => mine.value.filter((o) => inTab(o, tab)).length
+const filteredMine = computed(() => mine.value.filter((o) => inTab(o, mineFilter.value)))
+const mineSub = computed(() =>
+  cfg.value.viewMode === 'store' ? `本门店预约 · 共 ${mine.value.length} 条` : `共 ${mine.value.length} 条`
+)
 
 const bookVisible = ref(false)
 const booking = ref(false)
@@ -181,10 +244,43 @@ async function loadShifts() {
 
 async function loadMine() {
   try {
-    const res = await adminApi.bookingMine({ page: 1, pageSize: 50 })
+    const res = await adminApi.bookingScope({ page: 1, pageSize: 50 })
     mine.value = res.list || []
   } catch {
     mine.value = []
+  }
+}
+
+async function loadConfig() {
+  try {
+    const res = await adminApi.bookingConfig()
+    cfg.value = {
+      viewMode: res.viewMode || 'self',
+      checkinEnabled: !!res.checkinEnabled,
+      confirmMode: res.confirmMode || 'self'
+    }
+  } catch {
+    /* 忽略：按默认档位渲染 */
+  }
+}
+
+async function checkin(o: BookingOrderView) {
+  try {
+    await ElMessageBox.confirm(`确认已到店？预约号 ${o.code}`, '确认到店', {
+      confirmButtonText: '确认到店',
+      cancelButtonText: '再想想',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  checkinId.value = o.id
+  try {
+    await adminApi.bookingCheckin(o.id)
+    ElMessage.success('已确认到店')
+    await loadMine()
+  } finally {
+    checkinId.value = 0
   }
 }
 
@@ -216,7 +312,7 @@ async function submitBook() {
   }
 }
 
-async function cancelMine(o: BookingOrder) {
+async function cancelMine(o: BookingOrderView) {
   try {
     const { value } = await ElMessageBox.prompt('请填写取消原因', '取消预约', {
       confirmButtonText: '确认取消',
@@ -234,7 +330,7 @@ async function cancelMine(o: BookingOrder) {
 
 onMounted(async () => {
   date.value = days.value[0].value
-  await Promise.all([loadStores(), loadMine()])
+  await Promise.all([loadStores(), loadConfig(), loadMine()])
   await loadShifts()
 })
 </script>
@@ -295,6 +391,17 @@ onMounted(async () => {
 .s-cap { font-size: 12px; color: #64748b; white-space: nowrap; }
 .order { border: 1px solid #eef2f7; border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fbfdff; }
 .order.is-canceled { background: #fafafa; }
+.order.is-done { background: #f7fbf8; border-color: #e2f3e8; }
+.b-filters { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 10px; scrollbar-width: none; }
+.b-filters::-webkit-scrollbar { display: none; }
+.b-filter {
+  flex: 0 0 auto; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  background: #f4f6fb; color: #64748b; cursor: pointer; white-space: nowrap;
+}
+.b-filter.active { background: var(--theme-color, #1677ff); color: #fff; }
+.o-emp { justify-content: flex-start; }
+.o-hint { font-size: 11px; color: #b45309; background: #fffbeb; padding: 3px 8px; border-radius: 8px; margin-right: 8px; }
+.o-done { color: #16a34a; }
 .o-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .o-store { font-size: 14px; font-weight: 600; color: #0f172a; }
 .o-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: #64748b; }

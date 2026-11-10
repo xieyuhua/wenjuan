@@ -55,6 +55,6 @@ func New(repos *repository.Repos, cfg *config.Config, jwtMgr *jwtutil.Manager) *
 		Log:        logSvc,
 		Workbench:  workbench,
 		Plugin:     plugin,
-		Booking:    NewBookingService(repos),
+		Booking:    NewBookingService(repos, setting),
 	}
 }

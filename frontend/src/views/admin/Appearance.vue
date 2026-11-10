@@ -12,6 +12,12 @@
 
       <el-form label-position="top">
         <el-row :gutter="16">
+          <el-col :span="24">
+            <div class="sec-title">
+              <b>工作台</b>
+              <span class="text-light">站点名称、Logo、主题色、页脚——工作台头部与登录页共用</span>
+            </div>
+          </el-col>
           <el-col :md="12" :xs="24">
             <el-form-item label="站点名称">
               <el-input v-model="form.siteName" maxlength="30" />
@@ -22,17 +28,6 @@
               <el-input v-model="form.footerText" maxlength="60" />
             </el-form-item>
           </el-col>
-          <el-col :md="12" :xs="24">
-            <el-form-item label="首页标题">
-              <el-input v-model="form.homeTitle" maxlength="20" />
-            </el-form-item>
-          </el-col>
-          <el-col :md="12" :xs="24">
-            <el-form-item label="首页副标题">
-              <el-input v-model="form.homeSubtitle" maxlength="40" />
-            </el-form-item>
-          </el-col>
-
           <el-col :md="12" :xs="24">
             <el-form-item label="主题色">
               <div class="color-row">
@@ -69,6 +64,23 @@
               </div>
             </el-form-item>
           </el-col>
+          <el-col :span="24">
+            <div class="sec-title">
+              <b>待办表单</b>
+              <span class="text-light">员工端「待办表单」列表页：标题、Banner、公告、卡片样式</span>
+            </div>
+          </el-col>
+          <el-col :md="12" :xs="24">
+            <el-form-item label="标题">
+              <el-input v-model="form.homeTitle" maxlength="20" />
+            </el-form-item>
+          </el-col>
+          <el-col :md="12" :xs="24">
+            <el-form-item label="副标题">
+              <el-input v-model="form.homeSubtitle" maxlength="40" />
+            </el-form-item>
+          </el-col>
+
           <el-col :md="12" :xs="24">
             <el-form-item label="首页 Banner 图">
               <div class="upload-row">
@@ -226,6 +238,29 @@ onMounted(async () => {
 
 .head .spacer {
   flex: 1;
+}
+
+.sec-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #e8ebf1;
+}
+
+.sec-title b {
+  font-size: 14px;
+  color: #1f2937;
+}
+
+.sec-title .text-light {
+  font-size: 12px;
+}
+
+.sec-title + .el-col,
+.sec-title {
+  margin-top: 10px;
 }
 
 .color-row {

@@ -99,10 +99,13 @@ func New(app *bootstrap.App) *gin.Engine {
 		auth.POST("/workbench/apps/:id/open", h.Workbench.Open)
 
 		// 门店预约（插件 booking）：员工端
+		auth.GET("/booking/config", h.Booking.Config)
 		auth.GET("/booking/stores", h.Booking.Stores)
 		auth.GET("/booking/shifts", h.Booking.Shifts)
 		auth.GET("/booking/orders/mine", h.Booking.MyOrders)
+		auth.GET("/booking/orders/scope", h.Booking.ScopeOrders)
 		auth.POST("/booking/orders", h.Booking.Create)
+		auth.POST("/booking/orders/:id/checkin", h.Booking.Checkin)
 		auth.POST("/booking/orders/:id/cancel", h.Booking.CancelMine)
 
 		// 图片上传（表单图标/图片字段）
@@ -190,6 +193,10 @@ func New(app *bootstrap.App) *gin.Engine {
 		admin.POST("/booking/shifts/bulk", h.Booking.BulkCreate)
 		admin.PUT("/booking/shifts/:id", h.Booking.UpdateShift)
 		admin.DELETE("/booking/shifts/:id", h.Booking.DeleteShift)
+		// 排班表格：模板下载 / 导入 / 导出
+		admin.GET("/booking/shifts/template", h.Booking.ShiftTemplate)
+		admin.POST("/booking/shifts/import", h.Booking.ImportShifts)
+		admin.GET("/booking/shifts/export", h.Booking.ExportShifts)
 		admin.GET("/booking/orders", h.Booking.AdminOrders)
 		admin.POST("/booking/orders/:id/confirm", h.Booking.Confirm)
 		admin.POST("/booking/orders/:id/done", h.Booking.Done)

@@ -584,8 +584,11 @@ Excel 结构：
 | `org_sync` | 企微组织同步 |
 | `verify_mode` | 核销档位（字符串，非布尔）：`admin` 仅后台 / `self` 本人 / `peer` 本人 + 同部门同事 / `dept` 本部门及下级 / `all` 该表单全部 |
 | `verify_roles` | 可核销他人记录的角色名单（逗号分隔，默认 `super_admin,admin,manager`），只影响 `dept` / `all` 两档 |
+| `booking_checkin` | 是否允许员工端确认到店（布尔，默认 `true`） |
+| `booking_mode` | 确认到店档位：`self` 仅本人 / `store` 本人或同门店员工 / `admin` 仅后台 |
+| `booking_view` | 员工端「我的预约」数据范围：`self` 只看自己的 / `store` 含同门店同事 |
 
-`GET/PUT /admin/settings` 与 `GET /public/config` 响应额外返回 `verifyMode`（当前生效的全局核销档位）与 `verifyRoles`（角色名单数组），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局，取值同样为 `admin|self|peer|dept|all`）。表单档与角色档同时生效、只能更严格，两者都允许才能核销；后台账号（`manager` 及以上）在自己数据范围内不受角色名单限制。
+`GET/PUT /admin/settings` 与 `GET /public/config` 响应额外返回 `verifyMode`（当前生效的全局核销档位）与 `verifyRoles`（角色名单数组）、`bookingConfirm`（确认到店档位）、`bookingView`（预约查看范围），便于前端保存后即时刷新；表单可在 `PUT /admin/forms/:id` 里用 `verifyMode` 设置表单档（留空表示跟随全局，取值同样为 `admin|self|peer|dept|all`）。表单档与角色档同时生效、只能更严格，两者都允许才能核销；后台账号（`manager` 及以上）在自己数据范围内不受角色名单限制。
 
 装修配置（`PUT /admin/settings/appearance`）：
 
@@ -783,9 +786,23 @@ Sheet 与表头：
 | --- | --- | --- |
 | GET | `/booking/stores` | 可选门店列表（取 `stores` 里启用的门店） |
 | GET | `/booking/shifts` | 可预约时段，参数 `storeId`、`date`（`YYYY-MM-DD`）、`dateFrom` / `dateTo`、`status` + 分页 |
-| GET | `/booking/orders/mine` | 我的预约，参数 `status`（`booked` / `confirmed` / `done` / `canceled`）+ 分页 |
+| GET | `/booking/orders/mine` | 我的预约，参数 `status`（`booked` / `confirmed` / `done` / `canceled`）+ 分页；每条额外返回 `canCheckin` / `checkinReason` / `canCancel` / `statusLabel` |
+| GET | `/booking/orders/scope` | 「我的预约」按权限范围取数（`switch.booking_view = store` 时含同门店同事的预约），参数同上 |
+| GET | `/booking/config` | 当前登录人的预约权限：`{ "viewMode": "self", "checkinEnabled": true, "confirmMode": "self", "canCheckin": true }` |
 | POST | `/booking/orders` | 提交预约，body `{ "shiftId": 12, "remark": "带资料" }`；名额满 / 时段停用 / 重复预约返回 `40000` |
+| POST | `/booking/orders/:id/checkin` | 移动端确认到店（`booked` / `confirmed` → `done`）；无权限 `40300`，已取消 `40900`，已完成幂等返回成功 |
 | POST | `/booking/orders/:id/cancel` | 取消本人预约，body `{ "reason": "" }`（可空） |
+
+**确认到店权限**（系统设置 →「门店预约权限」，键 `switch.booking_checkin` / `switch.booking_mode` / `switch.booking_view`）：
+
+| 档位 | `checkin` 接口行为 |
+| --- | --- |
+| `self`（默认） | 仅预约人本人；他人调用 `40300 仅预约人本人可以确认到店` |
+| `store` | 预约人本人，或 `employees.store_id` 与预约门店相同的员工；否则 `40300 仅本门店员工或预约人本人可以确认到店` |
+| `admin` | 员工端一律拒绝：`40300 到店确认仅限后台操作，请联系门店工作人员` |
+| 开关关闭 | 直接拒绝（`switch.booking_checkin = false`） |
+
+管理员 / 超管始终可以确认；`switch.booking_view` 只影响员工端列表范围（`self` / `store`），不影响后台。
 
 **管理端**
 
@@ -796,6 +813,9 @@ Sheet 与表头：
 | POST | `/admin/booking/shifts/bulk` | 批量生成，body `{ storeIds: [], dateFrom, dateTo, weekdays: [1,2,3], slots: [{ startTime, endTime, capacity }], remark }` |
 | PUT | `/admin/booking/shifts/:id` | 修改排班（已被预约的时段改人数不能小于已预约数） |
 | DELETE | `/admin/booking/shifts/:id` | 删除排班（有未完成预约时拒绝） |
+| GET | `/admin/booking/shifts/template` | 下载排班导入模板（`排班` Sheet，含 3 行示例，示例行门店编码为 `SAMPLE`，导入时自动跳过） |
+| POST | `/admin/booking/shifts/import` | 表格导入，`multipart/form-data` 字段名 `file`（≤10MB）；返回 `{ total, created, unchanged, failed, durationMs, errors: [{ row, storeCode, date, slot, message }] }`；同门店同日同时段已存在计入 `unchanged`（不覆盖 `booked`），单次上限 2000 行 |
+| GET | `/admin/booking/shifts/export` | 导出排班，支持与列表相同的筛选参数（`storeId` / `dateFrom` / `dateTo` / `status`），最多 5000 行；表头与模板同构，末尾多「已预约 / 剩余」两列 |
 | GET | `/admin/booking/orders` | 预约记录，参数 `storeId`、`shiftId`、`status`、`dateFrom` / `dateTo`、`keyword`（预约码 / 姓名 / 工号 / 手机号）+ 分页 |
 | POST | `/admin/booking/orders/:id/confirm` | 确认预约（`booked` → `confirmed`） |
 | POST | `/admin/booking/orders/:id/done` | 标记到店完成（`confirmed` → `done`） |

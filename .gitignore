@@ -16,6 +16,15 @@ backend/data/
 *.log
 scripts/
 
+# 项目自带的脚本要入库（冒烟测试、截图脚本）；只忽略临时脚本
+!backend/scripts/
+!backend/scripts/**
+!frontend/scripts/
+!frontend/scripts/**
+backend/scripts/tmp_*
+frontend/scripts/dbg-*
+frontend/scripts/tmp_*
+
 # 编辑器 / 系统
 .vscode/
 .idea/

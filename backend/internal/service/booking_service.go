@@ -14,11 +14,21 @@ import (
 
 // BookingService 门店预约与排班（插件 booking）
 type BookingService struct {
-	repos *repository.Repos
+	repos   *repository.Repos
+	setting *SettingService
 }
 
-func NewBookingService(repos *repository.Repos) *BookingService {
-	return &BookingService{repos: repos}
+func NewBookingService(repos *repository.Repos, setting *SettingService) *BookingService {
+	return &BookingService{repos: repos, setting: setting}
+}
+
+// BookingOrderView 移动端预约记录（附带当前登录人的操作权限）
+type BookingOrderView struct {
+	model.BookingOrder
+	CanCheckin    bool   `json:"canCheckin"`
+	CheckinReason string `json:"checkinReason"`
+	CanCancel     bool   `json:"canCancel"`
+	StatusLabel   string `json:"statusLabel"`
 }
 
 const (
@@ -153,6 +163,104 @@ func (s *BookingService) MyOrders(emp *model.Employee, q dto.BookingOrderQuery) 
 		list = []model.BookingOrder{}
 	}
 	return list, total, err
+}
+
+// ScopeOrders 移动端「预约记录」：按 switch.booking_view 收敛可见范围。
+// self 只看自己的；store 看自己的 + 同门店（按当前人 store_id 匹配）。
+func (s *BookingService) ScopeOrders(emp *model.Employee, q dto.BookingOrderQuery) ([]model.BookingOrder, int64, error) {
+	q.Normalize()
+	f := repository.BookingOrderFilter{
+		Status: strings.TrimSpace(q.Status),
+		Page:   q.Page, PageSize: q.PageSize,
+	}
+	if s.setting.BookingViewMode() == BookingViewStore && emp.StoreID > 0 {
+		f.StoreID = emp.StoreID
+	} else {
+		f.EmployeeID = emp.ID
+	}
+	list, total, err := s.repos.Booking.Orders(f)
+	if list == nil {
+		list = []model.BookingOrder{}
+	}
+	return list, total, err
+}
+
+// DecorateOrders 给预约记录附加「当前登录人能否操作」的字段，供移动端直接渲染按钮。
+func (s *BookingService) DecorateOrders(emp *model.Employee, list []model.BookingOrder) []BookingOrderView {
+	out := make([]BookingOrderView, 0, len(list))
+	for i := range list {
+		o := list[i]
+		ok, reason := s.CanCheckin(emp, &o)
+		out = append(out, BookingOrderView{
+			BookingOrder:  o,
+			CanCheckin:    ok,
+			CheckinReason: reason,
+			CanCancel:     o.EmployeeID == emp.ID && !o.IsCanceled() && o.Status != model.BookingStatusDone,
+			StatusLabel:   o.StatusText(),
+		})
+	}
+	return out
+}
+
+// CanCheckin 当前登录人能否对该预约「确认到店」。
+// 判定顺序：功能开关 → 预约状态 / 日期 → 后台账号放行 → 档位（本人 / 同门店员工 / 仅后台）。
+func (s *BookingService) CanCheckin(emp *model.Employee, o *model.BookingOrder) (bool, string) {
+	if !s.setting.BookingCheckinEnabled() {
+		return false, "移动端确认到店已关闭，请由门店工作人员在后台操作"
+	}
+	if o.IsCanceled() {
+		return false, "该预约已取消"
+	}
+	if o.Status == model.BookingStatusDone {
+		return false, "该预约已完成到店"
+	}
+	if strings.TrimSpace(o.ShiftDate) != "" && o.ShiftDate < today() {
+		return false, "该预约日期（" + o.ShiftDate + "）已过，无法确认到店"
+	}
+	if emp.IsAdminLike() {
+		return true, ""
+	}
+	switch s.setting.BookingConfirmMode() {
+	case BookingConfirmAdmin:
+		return false, "到店确认仅限后台操作，请联系门店工作人员"
+	case BookingConfirmStore:
+		if o.EmployeeID == emp.ID {
+			return true, ""
+		}
+		if emp.StoreID > 0 && emp.StoreID == o.StoreID {
+			return true, ""
+		}
+		return false, "仅本门店员工或预约人本人可以确认到店"
+	default:
+		if o.EmployeeID == emp.ID {
+			return true, ""
+		}
+		return false, "仅预约人本人可以确认到店"
+	}
+}
+
+// Checkin 移动端确认到店（booked / confirmed → done）。
+func (s *BookingService) Checkin(emp *model.Employee, id uint64) (*model.BookingOrder, error) {
+	o, err := s.repos.Booking.FindOrder(id)
+	if err != nil {
+		return nil, apperr.NotFound("预约记录不存在")
+	}
+	if o.Status == model.BookingStatusDone {
+		return o, nil
+	}
+	ok, reason := s.CanCheckin(emp, o)
+	if !ok {
+		if o.IsCanceled() {
+			return nil, apperr.Conflict("该预约已取消，无法确认到店")
+		}
+		return nil, apperr.Forbidden("%s", reason)
+	}
+	o.Status = model.BookingStatusDone
+	o.OperatorName = emp.Name
+	if err := s.repos.Booking.SaveOrder(o); err != nil {
+		return nil, apperr.Internal("确认到店失败，请稍后再试")
+	}
+	return o, nil
 }
 
 // Book 员工提交预约

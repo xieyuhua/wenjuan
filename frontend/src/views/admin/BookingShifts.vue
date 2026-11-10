@@ -1,7 +1,7 @@
 <template>
   <el-card shadow="never">
     <div class="toolbar">
-      <el-select v-model="query.storeId" placeholder="全部门店" clearable filterable style="width: 190px" @change="load(1)">
+      <el-select v-model="query.storeId" placeholder="全部门店" clearable filterable style="width: 156px" @change="load(1)">
         <el-option v-for="s in stores" :key="s.id" :label="s.name" :value="s.id" />
       </el-select>
       <el-date-picker
@@ -10,15 +10,18 @@
         value-format="YYYY-MM-DD"
         start-placeholder="开始日期"
         end-placeholder="结束日期"
-        style="width: 250px"
+        style="width: 224px"
         @change="load(1)"
       />
-      <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 130px" @change="load(1)">
+      <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 116px" @change="load(1)">
         <el-option label="可预约" :value="1" />
         <el-option label="已停用" :value="0" />
       </el-select>
       <el-button type="primary" plain @click="load(1)">查询</el-button>
       <div class="spacer" />
+      <el-button @click="downloadTemplate">下载模板</el-button>
+      <el-button @click="openImport">导入表格</el-button>
+      <el-button @click="exportShifts">导出</el-button>
       <el-button type="primary" @click="openCreate">新增排班</el-button>
       <el-button plain @click="openBulk">批量生成</el-button>
     </div>
@@ -57,7 +60,7 @@
           <el-button link type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
-      <template #empty><div class="empty-box">暂无排班，先「新增排班」或「批量生成」</div></template>
+      <template #empty><div class="empty-box">暂无排班，先「新增排班」「批量生成」或「导入表格」</div></template>
     </el-table>
 
     <div class="pager">
@@ -105,6 +108,51 @@
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 表格导入 -->
+    <el-dialog v-model="importVisible" title="表格导入排班" width="min(640px, 94vw)">
+      <div class="bulk-tip">
+        列顺序：<b>门店编码</b> / 门店名称（可空） / 日期 / 开始时间 / 结束时间 / 名额 / 状态 / 备注。
+        门店编码必须是「门店管理」里已有的编码；名额写 <code>0</code> 表示不限人数；
+        已存在的同门店同日同时段会被跳过（不会覆盖已有的已预约数）。
+      </div>
+      <el-upload
+        drag
+        :auto-upload="false"
+        :limit="1"
+        accept=".xlsx"
+        :on-change="onPick"
+        :on-exceed="onExceed"
+        :file-list="fileList"
+      >
+        <div class="up-text">把排班 Excel 拖到这里，或点击选择文件</div>
+        <template #tip>
+          <div class="tip-block">只支持 .xlsx；建议先「下载模板」按表头填写（模板里的示例行会自动跳过）。</div>
+        </template>
+      </el-upload>
+
+      <div v-if="importResult" class="imp-result">
+        <div class="imp-stats">
+          <span>共 <b>{{ importResult.total }}</b> 行</span>
+          <span class="ok">新增 <b>{{ importResult.created }}</b></span>
+          <span>未变化 <b>{{ importResult.unchanged }}</b></span>
+          <span :class="importResult.failed ? 'bad' : ''">失败 <b>{{ importResult.failed }}</b></span>
+          <span class="muted">{{ (importResult.durationMs / 1000).toFixed(2) }}s</span>
+        </div>
+        <el-table v-if="importResult.errors?.length" :data="importResult.errors" size="small" max-height="220" stripe>
+          <el-table-column prop="row" label="行号" width="70" />
+          <el-table-column prop="storeCode" label="门店编码" width="110" />
+          <el-table-column prop="date" label="日期" width="110" />
+          <el-table-column prop="slot" label="时段" width="110" />
+          <el-table-column prop="message" label="问题" min-width="200" show-overflow-tooltip />
+        </el-table>
+      </div>
+
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="doImport">开始导入</el-button>
       </template>
     </el-dialog>
 
@@ -208,6 +256,64 @@ const bulk = reactive({
   slots: [{ startTime: '09:00', endTime: '10:00', capacity: 6 }],
   remark: ''
 })
+
+// ---- 表格导入 / 导出 ----
+const importVisible = ref(false)
+const importing = ref(false)
+const importFile = ref<File | null>(null)
+const fileList = ref<any[]>([])
+const importResult = ref<any>(null)
+
+function downloadTemplate() {
+  adminApi.bookingShiftTemplate().catch(() => ElMessage.error('下载模板失败'))
+}
+
+function openImport() {
+  importFile.value = null
+  fileList.value = []
+  importResult.value = null
+  importVisible.value = true
+}
+
+function onPick(file: any) {
+  importFile.value = (file?.raw as File) || null
+  fileList.value = file?.raw ? [file] : []
+  importResult.value = null
+}
+
+function onExceed(files: File[]) {
+  const f = files[0]
+  importFile.value = f || null
+  fileList.value = f ? [{ name: f.name, raw: f }] : []
+  importResult.value = null
+}
+
+async function doImport() {
+  if (!importFile.value) return ElMessage.warning('请先选择 Excel 文件')
+  importing.value = true
+  try {
+    const res = await adminApi.bookingShiftImport(importFile.value)
+    importResult.value = res
+    if (res.failed) ElMessage.warning(`导入完成：新增 ${res.created} 条，未变化 ${res.unchanged} 条，失败 ${res.failed} 条`)
+    else ElMessage.success(`导入完成：新增 ${res.created} 条，未变化 ${res.unchanged} 条`)
+    await load(1)
+  } catch {
+    // 错误提示由 http 拦截器统一弹出
+  } finally {
+    importing.value = false
+  }
+}
+
+function exportShifts() {
+  const params: Record<string, any> = {}
+  if (query.storeId) params.storeId = query.storeId
+  if (query.status !== undefined && query.status !== null && query.status !== ('' as any)) params.status = query.status
+  if (range.value?.length === 2) {
+    params.dateFrom = range.value[0]
+    params.dateTo = range.value[1]
+  }
+  adminApi.bookingShiftExport(params).catch(() => ElMessage.error('导出失败'))
+}
 
 const todayStr = computed(() => {
   const d = new Date()
@@ -370,4 +476,15 @@ onMounted(async () => {
 .slot-editor { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .slot-row { display: flex; align-items: center; gap: 2px; }
 .empty-box { color: #94a3b8; padding: 18px 0; }
+.up-text { color: #475569; font-size: 13px; line-height: 1.8; }
+.imp-result { margin-top: 14px; }
+.imp-stats {
+  display: flex; flex-wrap: wrap; gap: 14px; align-items: baseline;
+  padding: 10px 12px; border-radius: 8px; background: #f8fafc;
+  color: #475569; font-size: 12.5px; margin-bottom: 10px;
+}
+.imp-stats b { color: #1f2937; font-size: 14px; }
+.imp-stats .ok b { color: #16a34a; }
+.imp-stats .bad b { color: #dc2626; }
+.imp-stats .muted { color: #94a3b8; margin-left: auto; }
 </style>

@@ -498,6 +498,25 @@ type BookingCancelReq struct {
 	Reason string `json:"reason"`
 }
 
+// ShiftImportRow 排班导入的问题行
+type ShiftImportRow struct {
+	Row       int    `json:"row"`
+	StoreCode string `json:"storeCode"`
+	Date      string `json:"date"`
+	Slot      string `json:"slot"`
+	Message   string `json:"message"`
+}
+
+// ShiftImportResult 排班导入结果
+type ShiftImportResult struct {
+	Total      int              `json:"total"`
+	Created    int              `json:"created"`
+	Unchanged  int              `json:"unchanged"`
+	Failed     int              `json:"failed"`
+	DurationMs int64            `json:"durationMs"`
+	Errors     []ShiftImportRow `json:"errors"`
+}
+
 // BookingStoreView 员工端可选门店
 type BookingStoreView struct {
 	ID   uint64 `json:"id"`

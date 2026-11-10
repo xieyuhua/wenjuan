@@ -393,6 +393,13 @@ export interface BookingOrder {
   updatedAt?: string
 }
 
+export interface BookingOrderView extends BookingOrder {
+  canCheckin?: boolean
+  checkinReason?: string
+  canCancel?: boolean
+  statusLabel?: string
+}
+
 export interface BookingStats {
   today: number
   pending: number

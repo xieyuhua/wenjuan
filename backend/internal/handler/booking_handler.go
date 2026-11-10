@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"fmt"
+	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -57,7 +60,63 @@ func (h *BookingHandler) MyOrders(c *gin.Context) {
 		response.Fail(c, err)
 		return
 	}
-	response.OK(c, pagination.NewResult(list, total, q.Query))
+	response.OK(c, pagination.NewResult(h.svc.Booking.DecorateOrders(emp, list), total, q.Query))
+}
+
+// ScopeOrders 预约记录（按「可查看范围」收敛：本人 / 同门店）
+// GET /api/booking/orders/scope
+func (h *BookingHandler) ScopeOrders(c *gin.Context) {
+	emp := currentUser(c)
+	if emp == nil {
+		response.Fail(c, apperr.Unauthorized("登录状态已失效"))
+		return
+	}
+	var q dto.BookingOrderQuery
+	if !bindQuery(c, &q) {
+		return
+	}
+	list, total, err := h.svc.Booking.ScopeOrders(emp, q)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, pagination.NewResult(h.svc.Booking.DecorateOrders(emp, list), total, q.Query))
+}
+
+// Config 移动端预约权限配置（查看范围 / 能否确认到店）
+// GET /api/booking/config
+func (h *BookingHandler) Config(c *gin.Context) {
+	emp := currentUser(c)
+	if emp == nil {
+		response.Fail(c, apperr.Unauthorized("登录状态已失效"))
+		return
+	}
+	response.OK(c, gin.H{
+		"viewMode":       h.svc.Setting.BookingViewMode(),
+		"checkinEnabled": h.svc.Setting.BookingCheckinEnabled(),
+		"confirmMode":    h.svc.Setting.BookingConfirmMode(),
+		"canCheckin":     h.svc.Setting.BookingCheckinEnabled() && (emp.IsAdminLike() || h.svc.Setting.BookingConfirmMode() != service.BookingConfirmAdmin),
+	})
+}
+
+// Checkin 移动端确认到店
+// POST /api/booking/orders/:id/checkin
+func (h *BookingHandler) Checkin(c *gin.Context) {
+	emp := currentUser(c)
+	if emp == nil {
+		response.Fail(c, apperr.Unauthorized("登录状态已失效"))
+		return
+	}
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	o, err := h.svc.Booking.Checkin(emp, id)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OKMsg(c, "已确认到店", o)
 }
 
 // Create 提交预约
@@ -268,4 +327,63 @@ func (h *BookingHandler) Stats(c *gin.Context) {
 		return
 	}
 	response.OK(c, st)
+}
+
+// ShiftTemplate 下载排班导入模板
+// GET /api/admin/booking/shifts/template
+func (h *BookingHandler) ShiftTemplate(c *gin.Context) {
+	data, err := h.svc.Booking.ShiftTemplate()
+	if err != nil {
+		response.Fail(c, apperr.Internal("生成模板失败：%v", err))
+		return
+	}
+	name := fmt.Sprintf("排班导入模板_%s.xlsx", time.Now().Format("20060102"))
+	c.Header("Content-Disposition", "attachment; filename=booking-shifts-template.xlsx; filename*=UTF-8''"+url.PathEscape(name))
+	c.Data(200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data)
+}
+
+// ImportShifts 表格导入排班
+// POST /api/admin/booking/shifts/import
+func (h *BookingHandler) ImportShifts(c *gin.Context) {
+	file, err := c.FormFile("file")
+	if err != nil {
+		response.Fail(c, apperr.BadRequest("请选择要导入的 Excel 文件（字段名 file）"))
+		return
+	}
+	if file.Size > 10<<20 {
+		response.Fail(c, apperr.BadRequest("文件过大，请控制在 10MB 以内"))
+		return
+	}
+	rd, err := file.Open()
+	if err != nil {
+		response.Fail(c, apperr.BadRequest("读取文件失败：%v", err))
+		return
+	}
+	defer rd.Close()
+
+	res, err := h.svc.Booking.ImportShifts(rd)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	msg := fmt.Sprintf("导入完成：新增 %d 条，未变化 %d 条，失败 %d 条", res.Created, res.Unchanged, res.Failed)
+	response.OKMsg(c, msg, res)
+}
+
+// ExportShifts 导出排班表格（按当前筛选条件）
+// GET /api/admin/booking/shifts/export
+func (h *BookingHandler) ExportShifts(c *gin.Context) {
+	var q dto.BookingShiftQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		response.Fail(c, apperr.BadRequest("查询条件有误：%v", err))
+		return
+	}
+	data, err := h.svc.Booking.ExportShifts(q)
+	if err != nil {
+		response.Fail(c, apperr.Internal("导出失败：%v", err))
+		return
+	}
+	name := fmt.Sprintf("门店排班_%s.xlsx", time.Now().Format("200601021504"))
+	c.Header("Content-Disposition", "attachment; filename=booking-shifts.xlsx; filename*=UTF-8''"+url.PathEscape(name))
+	c.Data(200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data)
 }

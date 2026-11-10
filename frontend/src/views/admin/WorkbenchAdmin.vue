@@ -46,6 +46,7 @@
         <div class="head-ops">
           <el-input v-model="keyword" placeholder="搜索名称 / 地址" clearable style="width: 190px" @keyup.enter="load" @clear="load" />
           <el-button @click="load">查询</el-button>
+          <el-button @click="router.push('/admin/appearance')">装修设置</el-button>
           <el-button type="primary" @click="openAppDialog()">新增入口</el-button>
         </div>
       </div>
@@ -244,6 +245,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi, workbenchApi, formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
@@ -274,6 +276,7 @@ const saving = ref(false)
 const keyword = ref('')
 const filterCat = ref(0)
 const appStore = useAppStore()
+const router = useRouter()
 /** 可绑定的插件模块（入口绑定模块后，模块停用/无权时自动隐藏） */
 const moduleOptions = computed<PluginModule[]>(() => appStore.modules)
 const data = reactive<{ categories: Category[]; apps: WorkbenchApp[] }>({ categories: [], apps: [] })
