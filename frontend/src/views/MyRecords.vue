@@ -43,6 +43,11 @@
             <span class="r-title">{{ r.formTitle }}</span>
             <span class="chip" :class="rowChip(r).cls">{{ rowChip(r).text }}</span>
           </div>
+          <div v-if="cellsOf(r).length" class="r-fields">
+            <span v-for="c in cellsOf(r)" :key="c.label" class="rf">
+              <i>{{ c.label }}</i>{{ c.text }}
+            </span>
+          </div>
           <div class="r-body">
             <div class="r-line">
               <el-icon><Shop /></el-icon>
@@ -99,8 +104,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import NavBar from '@/components/NavBar.vue'
 import { formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
-import type { Submission } from '@/types'
-import { formatTime, VERIFY_STATUS_MAP, isCanceled, SUBMISSION_STATUS_MAP } from '@/utils/form'
+import type { FormField, Submission } from '@/types'
+import { formatTime, displayValue, VERIFY_STATUS_MAP, isCanceled, SUBMISSION_STATUS_MAP } from '@/utils/form'
 
 const router = useRouter()
 const app = useAppStore()
@@ -123,6 +128,57 @@ const tabs = [
 
 function verifyChip(r: Submission) {
   return VERIFY_STATUS_MAP[r.verifyStatus] || { text: r.status, cls: 'chip-closed' }
+}
+
+/* ---------- 「填了什么」摘要：取表单里勾了「记录列表展示」的字段（没有勾就取前 2 个） ---------- */
+const fieldMap = ref<Record<number, FormField[]>>({})
+const CARD_MAX = 2
+
+function parseFieldList(raw: any): FormField[] {
+  if (!raw) return []
+  if (Array.isArray(raw)) return raw as FormField[]
+  try {
+    const v = JSON.parse(String(raw))
+    return Array.isArray(v) ? (v as FormField[]) : []
+  } catch {
+    return []
+  }
+}
+
+async function loadFieldMap() {
+  try {
+    const res: any = await formApi.cards()
+    const cards = Array.isArray(res) ? res : res?.list || []
+    const m: Record<number, FormField[]> = {}
+    for (const c of cards) {
+      const fields = parseFieldList(c.fields)
+      if (fields.length) m[c.id] = fields
+    }
+    fieldMap.value = m
+  } catch {
+    fieldMap.value = {}
+  }
+}
+
+function cellText(field: FormField | undefined, v: any): string {
+  if (v === undefined || v === null || v === '') return '-'
+  if (Array.isArray(v)) {
+    const isImg = field?.type === 'image' || v.every((x) => typeof x === 'string' && /^(https?:|\/|data:image)/.test(x))
+    if (isImg && v.length) return `${v.length} 张图片`
+    return v.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join('、')
+  }
+  if (typeof v === 'object') return JSON.stringify(v)
+  return displayValue(field, v) || String(v)
+}
+
+function cellsOf(r: Submission) {
+  const data = r.data || {}
+  // 门店已在卡片/表格单独展示，这里跳过 store 字段，避免重复
+  const fields = (fieldMap.value[r.formId] || []).filter((f) => f.type !== 'store')
+  const shown = fields.filter((f) => f.showInList)
+  const picked = (shown.length ? shown : fields).slice(0, CARD_MAX)
+  if (picked.length) return picked.map((f) => ({ label: f.label, text: cellText(f, data[f.key]) }))
+  return []
 }
 
 /** 列表标签：已作废优先显示作废标识 */
@@ -204,6 +260,7 @@ async function exportMine() {
 onMounted(() => {
   load(true)
   loadSummary()
+  loadFieldMap()
 })
 </script>
 
@@ -292,6 +349,29 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.r-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #4b5563;
+}
+
+.r-fields .rf {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r-fields .rf i {
+  font-style: normal;
+  color: var(--text-light);
+  margin-right: 4px;
 }
 
 .r-body {

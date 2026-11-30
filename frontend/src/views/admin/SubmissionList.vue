@@ -53,19 +53,39 @@
       stripe
       :row-class-name="rowClass"
     >
-      <el-table-column label="表单 / 门店" min-width="175">
+      <el-table-column label="表单 / 门店" min-width="170">
         <template #default="{ row }">
           <div class="c-main">{{ row.formTitle }}</div>
           <div class="c-sub">{{ row.storeName || '未选门店' }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="提交人 / 部门" min-width="175">
+      <el-table-column label="提交人" min-width="190">
         <template #default="{ row }">
           <div class="c-main">{{ row.employeeName }} <span class="c-sub">{{ row.mobile }}</span></div>
           <div class="c-sub">{{ row.deptNames || '-' }}</div>
+          <div class="c-sub c-time">
+            {{ formatTime(row.createdAt) }} · {{ row.source === 'wecom' ? '企微' : '网页' }}
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="核销状态" width="105" align="center">
+      <el-table-column label="填写内容" min-width="240">
+        <template #default="{ row }">
+          <div v-if="cellsOf(row).length" class="cells">
+            <div
+              v-for="c in cellsOf(row)"
+              :key="c.label"
+              class="cell-line"
+              :title="c.label + '：' + c.text"
+            >
+              <span class="cell-k">{{ c.label }}</span>
+              <span class="cell-v">{{ c.text }}</span>
+            </div>
+            <span v-if="moreCount(row) > 0" class="cell-more">还有 {{ moreCount(row) }} 项，点「详情」查看</span>
+          </div>
+          <span v-else class="text-light">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="核销状态" width="96" align="center">
         <template #default="{ row }">
           <span v-if="row.status === 'canceled'" class="text-light">—</span>
           <el-tag v-else size="small" :type="verifyType(row.verifyStatus)" effect="light">
@@ -73,12 +93,12 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="核销码" width="140">
+      <el-table-column label="核销码" width="130">
         <template #default="{ row }">
           <span class="code">{{ row.verifyCode || '-' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="118" align="center">
+      <el-table-column label="状态" width="104" align="center">
         <template #default="{ row }">
           <el-tooltip
             v-if="row.status === 'canceled'"
@@ -90,15 +110,7 @@
           <span v-else class="chip" :class="statusChip(row.status).cls">{{ statusChip(row.status).text }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="提交时间" width="175">
-        <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-      </el-table-column>
-      <el-table-column label="来源" width="75" align="center">
-        <template #default="{ row }">
-          <span class="text-light">{{ row.source === 'wecom' ? '企微' : '网页' }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="245" align="right" fixed="right">
+      <el-table-column label="操作" width="210" align="right" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           <el-button
@@ -252,6 +264,67 @@ const detailRows = computed(() => {
   }
   return Object.keys(data).map((k) => ({ label: k, value: displayValue(undefined, data[k]), images: [] }))
 })
+
+function parseFieldList(raw: any): FormField[] {
+  if (!raw) return []
+  if (Array.isArray(raw)) return raw as FormField[]
+  try {
+    const v = JSON.parse(String(raw))
+    return Array.isArray(v) ? (v as FormField[]) : []
+  } catch {
+    return []
+  }
+}
+
+// formId -> 字段定义，供列表直接展示「填了什么」
+const fieldMap = computed<Record<number, FormField[]>>(() => {
+  const m: Record<number, FormField[]> = {}
+  for (const f of forms.value) {
+    const fields = parseFieldList(f.fields)
+    if (fields.length) m[f.id] = fields
+  }
+  return m
+})
+
+const LIST_MAX = 3
+
+function cellText(field: FormField | undefined, v: any): string {
+  if (v === undefined || v === null || v === '') return '-'
+  if (Array.isArray(v)) {
+    const isImg = field?.type === 'image' || v.every((x) => typeof x === 'string' && /^(https?:|\/|data:image)/.test(x))
+    if (isImg && v.length) return `${v.length} 张图片`
+    return v.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join('、')
+  }
+  if (typeof v === 'object') return JSON.stringify(v)
+  return displayValue(field, v) || String(v)
+}
+
+function pickedFields(formId: number): FormField[] {
+  // 门店在「表单 / 门店」列已展示，这里跳过 store 字段避免重复
+  const fields = (fieldMap.value[formId] || []).filter((f) => f.type !== 'store')
+  if (!fields.length) return []
+  const shown = fields.filter((f) => f.showInList)
+  return shown.length ? shown : fields
+}
+
+function cellsOf(row: Submission) {
+  const data = row.data || {}
+  const fields = pickedFields(row.formId)
+  if (fields.length) {
+    return fields.slice(0, LIST_MAX).map((f) => ({ label: f.label, text: cellText(f, data[f.key]) }))
+  }
+  // 表单已被删除、拿不到字段定义时，退回用原始 key 展示
+  return Object.keys(data)
+    .slice(0, LIST_MAX)
+    .map((k) => ({ label: k, text: cellText(undefined, data[k]) }))
+}
+
+function moreCount(row: Submission) {
+  const data = row.data || {}
+  const fields = pickedFields(row.formId)
+  const total = fields.length ? fields.length : Object.keys(data).length
+  return Math.max(0, total - LIST_MAX)
+}
 
 function verifyText(s: string) {
   return VERIFY_STATUS_MAP[s]?.text || '-'
@@ -427,7 +500,17 @@ onMounted(async () => {
 }
 
 :deep(.row-canceled) .c-sub,
-:deep(.row-canceled) .code {
+:deep(.row-canceled) :deep(.el-table__cell) .el-button.is-link {
+  margin-left: 8px;
+  padding: 0;
+  font-size: 12.5px;
+}
+
+:deep(.el-table__cell) .el-button.is-link:first-child {
+  margin-left: 0;
+}
+
+.code {
   color: #c0c4cc;
 }
 
@@ -442,10 +525,63 @@ onMounted(async () => {
   margin-top: 2px;
 }
 
+.c-time {
+  white-space: nowrap;
+  font-size: 10.5px;
+}
+
+:deep(.el-table__cell) .el-button.is-link {
+  margin-left: 8px;
+  padding: 0;
+  font-size: 12.5px;
+}
+
+:deep(.el-table__cell) .el-button.is-link:first-child {
+  margin-left: 0;
+}
+
 .code {
   font-size: 12px;
   letter-spacing: 0.4px;
   color: var(--text-sub);
+}
+
+.cells {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cell-line {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.cell-k {
+  flex: 0 0 auto;
+  color: var(--text-light);
+}
+
+.cell-k::after {
+  content: '：';
+}
+
+.cell-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #374151;
+}
+
+.cell-more {
+  font-size: 11px;
+  color: #b0b7c3;
 }
 
 .pager {
