@@ -99,7 +99,7 @@ wenjuan/
 │   │   ├── middleware/         JWT 鉴权、角色校验、CORS、审计日志
 │   │   ├── router/             路由注册，按业务拆 routes_{public,auth,admin,admin_*}.go；静态托管在 static.go
 │   │   └── pkg/                通用能力：apperr/response/jwtutil/pagination/formfield
-│   └── scripts/                smoke_api.ps1 / smoke_verify.ps1 / smoke_import.ps1 / smoke_sync.ps1 + gen_import_sample.py
+│   └── scripts/                package_all.ps1 多平台打包 / smoke_api|verify|import|sync.ps1 冒烟 / gen_import_sample.py
 ├── frontend/                   Vue 3 H5 + 管理后台
 │   ├── src/api/                axios 封装（http.ts）与接口定义，按业务拆（auth/form/workbench/plugin + admin/*），index.ts 汇总
 │   ├── src/types/              类型定义按业务拆（auth/form/store/org/setting/workbench/plugin/booking/common）
@@ -108,11 +108,11 @@ wenjuan/
 │   ├── src/layouts/            MobileLayout（底部 Tab）/ AdminLayout（侧边栏，按模块收敛）
 │   ├── src/components/         NavBar、FieldsRenderer、StoreSelect、ImageUploader、ImportOrgDialog
 │   ├── src/directives/         colResize（表格列宽拖动 + 本地记忆）
-│   ├── src/views/              员工端 8 页（工作台 + 待办表单 + 填写 + 记录 + 详情 + 核销台 + 我的 + 门店预约）+ 后台 13 页（含工作台维护、插件模块、排班管理、预约记录）
+│   ├── src/views/              员工端 9 页（工作台 + 待办表单 + 填写 + 记录 + 详情 + 核销台 + 我的 + 门店预约 + 外部预约）+ 后台 14 页（含工作台维护、工作台/表单中心装修、插件模块、排班管理、预约记录）
 │   ├── src/utils/form.ts       字段渲染/校验/字典工具
 │   └── scripts/                UI 自动化（CDP）与截图脚本
 ├── docs/                       架构、接口、部署文档 + 截图
-├── scripts/                    dev.ps1 / build.ps1 一键脚本
+├── dist/                       打包输出（package_all.ps1 生成，不入库）
 └── README.md
 ```
 
@@ -170,7 +170,7 @@ Vite 已把 `/api`、`/uploads` 代理到 `http://127.0.0.1:8070`，无需额外
 
 ```powershell
 # 后端 9000 + 前端 8081
-powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -ApiPort 9000 -WebPort 8081
+powershell -ExecutionPolicy Bypass -File backend\scripts\package_all.ps1 -Targets windows/amd64   # 打包（发布）
 ```
 
 上线时（`APP_ENV=prod`，后端托管 `./web`）只需改后端端口，Nginx 的 `proxy_pass` 与 systemd 的 `APP_PORT` 同步即可：
@@ -233,6 +233,59 @@ go run ./cmd/passwd -u admin -p MyNew@2026
 - 切换条只在「企业微信登录」与「账号密码登录」两个开关都打开时出现；只开一个时直接展示那一种，不做切换。
 - Mock 模式下没有真实企业 ID，浏览器里默认走账号密码，点切换条上的「企业微信登录」仍可打开模拟身份列表。
 - 登录页**不展示任何演示账号**（页面上没有账号密码提示），演示账号见上面「### 5. 演示账号」。
+
+### 7. 一键打包所有平台（发布用）
+
+日常开发用 `go run` + `pnpm dev` 就够了；要**交付 / 部署到别的服务器**，用打包脚本一次产出全部平台的压缩包：
+
+```powershell
+# 仓库根目录执行（Windows PowerShell）
+powershell -ExecutionPolicy Bypass -File backend\scripts\package_all.ps1
+```
+
+默认产出 6 个平台包 + 校验和，落在仓库根的 `dist/`：
+
+| 包 | 适用 |
+| --- | --- |
+| `formcenter_<版本>_windows_amd64.zip` | Windows 服务器 / 电脑（x64） |
+| `formcenter_<版本>_windows_arm64.zip` | Windows on ARM |
+| `formcenter_<版本>_linux_amd64.tar.gz` | Linux 服务器（x86_64，最常见） |
+| `formcenter_<版本>_linux_arm64.tar.gz` | 国产化 / 鲲鹏 / 树莓派等 ARM64 |
+| `formcenter_<版本>_darwin_amd64.tar.gz` | macOS（Intel，本地试用） |
+| `formcenter_<版本>_darwin_arm64.tar.gz` | macOS（Apple 芯片，本地试用） |
+| `SHA256SUMS.txt` | 各包 SHA256，便于发布时校验 |
+
+每个包里是「开箱即跑」的一整套：
+
+```
+formcenter_<版本>_<os>_<arch>/
+├── server(.exe)          主服务（内置 HTTP + 前端托管 + MySQL/SQLite 驱动）
+├── passwd(.exe)          命令行工具：查看账号、重置密码
+├── web/                  前端产物（后端直接托管，不要改名）
+├── configs/config.yaml   配置文件（可用同名大写环境变量覆盖）
+├── start.bat / start.sh  启动脚本
+├── VERSION               版本号 + 构建信息
+└── README.txt            部署速查（启动 / 数据库 / 环境变量 / 升级 / systemd）
+```
+
+常用参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `-Version 1.2.0` | 指定版本号；默认取 `git describe --tags --always --dirty`，没有 git 时用时间戳 |
+| `-Targets linux/amd64,linux/arm64` | 只打指定平台，减少等待 |
+| `-SkipFrontend` | 复用已有 `frontend/dist`（前端没改时省 1 分钟） |
+| `-SkipBackend` | 不重新编译，只重新打包 |
+| `-NoArchive` | 只生成目录不压缩，便于检查内容 |
+| `-KeepWork` | 保留中间目录 `dist/_work` |
+| `-OutDir D:\release` | 换输出目录 |
+
+几点说明：
+
+- 后端只依赖纯 Go 的 SQLite 驱动（`glebarez/sqlite`），所以能 `CGO_ENABLED=0` 交叉编译，不需要在目标机器上重装 Go 或 gcc。
+- 版本号通过 `-ldflags -X formcenter/internal/version.Version=…` 注入，`server -v` 打印、`/api/healthz` 的 `version` 字段也会带上，方便确认线上跑的是哪个包。
+- 包里的 `web/` 与 `server` 必须放在同一目录（服务按 `./web` 找前端）；换目录启动会提示「没有找到前端静态文件」。
+- 部署细节（Nginx、systemd、MySQL、升级流程）见 [`docs/部署运维.md`](docs/部署运维.md)。
 
 ---
 

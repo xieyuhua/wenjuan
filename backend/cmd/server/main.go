@@ -15,11 +15,18 @@ import (
 	"formcenter/internal/bootstrap"
 	"formcenter/internal/config"
 	"formcenter/internal/router"
+	"formcenter/internal/version"
 )
 
 func main() {
 	cfgPath := flag.String("c", "configs/config.yaml", "配置文件路径")
+	showVersion := flag.Bool("v", false, "打印版本号后退出")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println(version.Version)
+		return
+	}
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
@@ -45,7 +52,7 @@ func main() {
 
 	go func() {
 		log.Printf("======================================================")
-		log.Printf(" %s 已启动", cfg.App.Name)
+		log.Printf(" %s 已启动（版本 %s）", cfg.App.Name, version.Version)
 		log.Printf(" 环境: %s   数据库: %s   端口: %d", cfg.App.Env, cfg.Database.Driver, cfg.App.Port)
 		log.Printf(" 接口: http://localhost:%d%s  健康检查: /healthz", cfg.App.Port, cfg.App.BasePath)
 		log.Printf(" 企业微信登录: %v (mock=%v)", app.Services.WeCom.Enabled(), app.Services.WeCom.Mock())

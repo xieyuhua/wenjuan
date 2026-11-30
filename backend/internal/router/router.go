@@ -9,6 +9,7 @@ import (
 	"formcenter/internal/bootstrap"
 	"formcenter/internal/middleware"
 	"formcenter/internal/pkg/response"
+	"formcenter/internal/version"
 )
 
 // App 路由注册需要的应用上下文（配置 / 依赖 / handler），别名便于各 routes_*.go 使用
@@ -62,7 +63,8 @@ func healthHandler(app *bootstrap.App) gin.HandlerFunc {
 	cfg := app.Config
 	return func(c *gin.Context) {
 		response.OK(c, gin.H{"status": "ok", "env": cfg.App.Env, "db": cfg.Database.Driver,
-			"web": dirExists("./web"), "webUrl": cfg.App.WebURL,
+			"version": version.Version,
+			"web":     dirExists("./web"), "webUrl": cfg.App.WebURL,
 			"time": time.Now().Format(time.DateTime)})
 	}
 }
