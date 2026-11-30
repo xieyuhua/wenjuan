@@ -117,9 +117,14 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 	}
 	headers = append(headers, "完整部门层级", "提交人", "工号", "手机号", "门店")
 	fieldKeys := make([]string, 0, len(fields))
+	imageCols := map[string]int{} // 图片上传字段 → 列号，用于把图片直接嵌进单元格
+	fieldBase := len(headers)
 	for _, f := range fields {
 		headers = append(headers, f.Label)
 		fieldKeys = append(fieldKeys, f.Key)
+		if f.Type == formfield.TypeImage {
+			imageCols[f.Key] = fieldBase + len(fieldKeys)
+		}
 	}
 	headers = append(headers, "核销状态", "核销人", "核销时间", "核销备注", "核销码", "记录状态", "作废人", "作废时间", "作废原因", "提交来源")
 
@@ -175,9 +180,33 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 		Border: thinBorder(),
 	})
 
+	// 列宽（必须在写图片之前设置，图片锚点按列宽换算）
+	widths := map[int]float64{1: 6, 2: 20}
+	for key := range imageCols {
+		widths[imageCols[key]] = exportImgColumnW
+	}
+	for i := 1; i <= len(headers); i++ {
+		name, _ := excelize.ColumnNumberToName(i)
+		w, ok := widths[i]
+		if !ok {
+			w = 16
+		}
+		_ = file.SetColWidth(sheet, name, name, w)
+	}
+
+	imgBudget := exportImgBudget // 单次导出最多嵌入的图片总数
 	for i, r := range rows {
 		rowIdx := i + 3
 		col := 1
+		values := map[string]interface{}{}
+		if len(fieldKeys) > 0 {
+			values = decodeData(r.Data)
+		}
+		// 先按图片张数把行高撑开：excelize 用当前列宽 / 行高换算图片锚点，
+		// 所以行高必须在 AddPicture 之前设置，否则图片会跨行或被挤到隔壁列。
+		if lines := s.imageLinesInRow(values, imageCols); lines > 0 && imgBudget > 0 {
+			_ = file.SetRowHeight(sheet, rowIdx, imageRowHeight(lines))
+		}
 		setCell := func(v string) {
 			cell, _ := excelize.CoordinatesToCellName(col, rowIdx)
 			_ = file.SetCellValue(sheet, cell, v)
@@ -204,8 +233,13 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 		setCell(r.StoreName)
 
 		if len(fieldKeys) > 0 {
-			values := decodeData(r.Data)
 			for _, k := range fieldKeys {
+				if _, isImg := imageCols[k]; isImg {
+					if s.embedCellImages(file, sheet, rowIdx, col, values[k], &imgBudget) {
+						col++ // 图片已嵌进单元格，不再写文本
+						continue
+					}
+				}
 				setCell(formatValue(values[k]))
 			}
 		}
@@ -229,18 +263,6 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 		setCell(r.CancelReason)
 		setCell(sourceText(r.Source))
 		_ = file.SetCellStyle(sheet, "A"+fmt.Sprint(rowIdx), lastCol+fmt.Sprint(rowIdx), bodyStyle)
-	}
-
-	// 列宽
-	widths := map[int]float64{1: 6, 2: 20}
-	for i := 1; i <= len(headers); i++ {
-		if w, ok := widths[i]; ok {
-			name, _ := excelize.ColumnNumberToName(i)
-			_ = file.SetColWidth(sheet, name, name, w)
-			continue
-		}
-		name, _ := excelize.ColumnNumberToName(i)
-		_ = file.SetColWidth(sheet, name, name, 16)
 	}
 
 	dataEnd := len(rows) + 2
