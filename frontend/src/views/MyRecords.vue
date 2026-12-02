@@ -6,6 +6,65 @@
       </template>
     </NavBar>
 
+    <!-- 当前账号有导出权限的表单：查看该表单全部提交记录并导出（一个表单一个 Sheet） -->
+    <div v-if="app.switches.export && formOptions.length" class="form-records card">
+      <div class="fr-head">
+        <span class="fr-title">表单提交记录</span>
+        <span class="fr-count">{{ formOptions.length }} 个表单可查看 / 导出</span>
+      </div>
+      <div class="fr-ops">
+        <el-select v-model="recFormId" class="fr-select" placeholder="选择表单">
+          <el-option
+            v-for="f in formOptions"
+            :key="f.id"
+            :label="`${f.title}（${f.submissionCount} 条）`"
+            :value="f.id"
+          />
+        </el-select>
+        <el-button type="primary" plain size="small" :disabled="!recFormId" @click="openFormRecords">
+          查看记录
+        </el-button>
+        <el-button type="success" plain size="small" :loading="exportingAll" @click="exportAllForms">
+          导出全部
+        </el-button>
+      </div>
+      <div class="fr-tip">「导出全部」会把每个表单的记录写在独立的工作表（Sheet）里</div>
+    </div>
+
+    <el-drawer v-model="recDrawer" :title="recFormTitle" size="92%" direction="btt" class="rec-drawer">
+      <div class="rd-ops">
+        <span class="text-light">共 {{ recTotal }} 条 · 第 {{ recPage }} 页</span>
+        <div class="spacer"></div>
+        <el-button type="success" plain size="small" :loading="exportingOne" @click="exportCurrentForm">
+          导出该表单
+        </el-button>
+      </div>
+      <div v-loading="recLoading" class="rd-list">
+        <div v-for="r in recList" :key="r.id" class="rd-item">
+          <div class="rd-line1">
+            <b>{{ r.employeeName }}</b>
+            <span class="text-light">{{ r.employeeNo || '-' }} · {{ r.mobile || '-' }}</span>
+            <span class="chip" :class="rowChip(r).cls">{{ rowChip(r).text }}</span>
+          </div>
+          <div class="rd-line2">{{ r.deptNames || '-' }} · {{ r.storeName || '未选门店' }}</div>
+          <div v-if="recCells(r).length" class="rd-fields">
+            <span v-for="c in recCells(r)" :key="c.label" class="rf"><i>{{ c.label }}</i>{{ c.text }}</span>
+          </div>
+          <div class="rd-line3">
+            {{ formatTime(r.createdAt) }}
+            <template v-if="r.verifyCode"> · 核销码 {{ r.verifyCode }}</template>
+          </div>
+        </div>
+        <div v-if="!recLoading && !recList.length" class="empty-box">该表单还没有提交记录</div>
+      </div>
+      <div v-if="recList.length" class="rd-more">
+        <el-button v-if="recPage * REC_PAGE_SIZE < recTotal" link :loading="recLoading" @click="loadMoreRecords">
+          加载更多
+        </el-button>
+        <span v-else class="text-light">没有更多了</span>
+      </div>
+    </el-drawer>
+
     <div class="page-pad">
       <div class="summary card">
         <div class="s-item">
@@ -97,18 +156,111 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Download, Shop, Clock } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import NavBar from '@/components/NavBar.vue'
 import { formApi } from '@/api'
 import { useAppStore } from '@/stores/app'
-import type { FormField, Submission } from '@/types'
+import type { ExportableFormOption, FormField, Submission } from '@/types'
 import { formatTime, displayValue, VERIFY_STATUS_MAP, isCanceled, SUBMISSION_STATUS_MAP } from '@/utils/form'
 
 const router = useRouter()
 const app = useAppStore()
+
+/* ---------- 表单提交记录（有该表单导出权限才可见） ---------- */
+const formOptions = ref<ExportableFormOption[]>([])
+const recFormId = ref<number>(0)
+const recDrawer = ref(false)
+const recList = ref<Submission[]>([])
+const recTotal = ref(0)
+const recPage = ref(1)
+const recLoading = ref(false)
+const exportingAll = ref(false)
+const exportingOne = ref(false)
+const REC_PAGE_SIZE = 20
+
+const recFormTitle = computed(() => {
+  const f = formOptions.value.find((x) => x.id === recFormId.value)
+  return f ? f.title : '表单提交记录'
+})
+
+async function loadFormOptions() {
+  if (!app.switches.export) return
+  try {
+    const res: any = await formApi.exportableForms()
+    formOptions.value = res.list || []
+    if (formOptions.value.length) recFormId.value = formOptions.value[0].id
+  } catch {
+    formOptions.value = []
+  }
+}
+
+function openFormRecords() {
+  if (!recFormId.value) return
+  recDrawer.value = true
+  loadRecords(true)
+}
+
+async function loadRecords(reset = true) {
+  if (!recFormId.value) return
+  if (reset) {
+    recPage.value = 1
+    recList.value = []
+  }
+  recLoading.value = true
+  try {
+    const res: any = await formApi.formRecords({
+      formId: recFormId.value,
+      page: recPage.value,
+      pageSize: REC_PAGE_SIZE
+    })
+    recList.value = reset ? res.list || [] : [...recList.value, ...(res.list || [])]
+    recTotal.value = res.total || 0
+  } finally {
+    recLoading.value = false
+  }
+}
+
+function loadMoreRecords() {
+  recPage.value++
+  loadRecords(false)
+}
+
+/** 抽屉里的「填了什么」摘要：复用表单字段定义（最多 3 项） */
+function recCells(r: Submission) {
+  const data = r.data || {}
+  const fields = (fieldMap.value[r.formId] || []).filter((f) => f.type !== 'store')
+  const shown = fields.filter((f) => f.showInList)
+  const picked = (shown.length ? shown : fields).slice(0, 3)
+  return picked.map((f) => ({ label: f.label, text: cellText(f, data[f.key]) }))
+}
+
+async function exportAllForms() {
+  exportingAll.value = true
+  try {
+    await formApi.exportFormRecords({})
+    ElMessage.success('导出成功')
+  } catch {
+    /* 已提示 */
+  } finally {
+    exportingAll.value = false
+  }
+}
+
+async function exportCurrentForm() {
+  if (!recFormId.value) return
+  exportingOne.value = true
+  try {
+    await formApi.exportFormRecords({ formId: recFormId.value })
+    ElMessage.success('导出成功')
+  } catch {
+    /* 已提示 */
+  } finally {
+    exportingOne.value = false
+  }
+}
 
 const list = ref<Submission[]>([])
 const total = ref(0)
@@ -261,6 +413,7 @@ onMounted(() => {
   load(true)
   loadSummary()
   loadFieldMap()
+  loadFormOptions()
 })
 </script>
 
@@ -444,5 +597,135 @@ onMounted(() => {
 .load-more {
   text-align: center;
   padding: 12px 0;
+}
+
+/* ---------- 表单提交记录 ---------- */
+.form-records {
+  /* 与 .page-pad 的 14px 左右内边距对齐，避免贴屏幕边缘 */
+  margin: 12px 14px 0;
+  padding: 12px 14px;
+}
+
+.fr-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fr-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fr-count {
+  font-size: 11px;
+  color: var(--text-light);
+}
+
+.fr-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fr-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.fr-tip {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-light);
+}
+
+.rec-drawer :deep(.el-drawer__body) {
+  padding: 0 14px calc(14px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+.rd-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
+}
+
+.rd-ops .spacer {
+  flex: 1;
+}
+
+.rd-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.rd-item {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.rd-line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.rd-line1 b {
+  font-weight: 600;
+}
+
+.rd-line2 {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+
+.rd-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.rd-fields .rf {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rd-fields .rf i {
+  font-style: normal;
+  color: var(--text-light);
+  margin-right: 4px;
+}
+
+.rd-line3 {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-light);
+}
+
+.rd-more {
+  text-align: center;
+  padding: 8px 0 2px;
+  font-size: 12px;
 }
 </style>

@@ -90,10 +90,13 @@ router.beforeEach(async (to) => {
     ElMessage.error('需要管理员权限')
     return { name: 'workbench' }
   }
-  // 插件模块：没有该模块的使用权限时退回工作台（管理员与超管始终放行）
+  // 插件模块：没有该模块的使用权限时退回工作台。
+  // 管理员 / 超管与后端 PluginService.Check 保持一致，不受模块启停与可见范围限制；
+  // 否则停用模块后管理员会被前端挡在管理页外，而接口其实仍然可用。
   await app.loadModules()
   const mod = to.meta.module as string | undefined
-  if (mod && !app.hasModule(mod)) {
+  const adminExempt = user.profile?.role === 'super_admin' || user.profile?.role === 'admin'
+  if (mod && !adminExempt && !app.hasModule(mod)) {
     ElMessage.error('你所在的部门 / 账号没有该模块的使用权限，请联系管理员开通')
     return to.meta.admin ? { name: 'admin-plugins' } : { name: 'workbench' }
   }

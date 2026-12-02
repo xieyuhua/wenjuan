@@ -181,7 +181,8 @@ func (s *OrgService) UpdateDept(id uint64, req dto.DeptUpsertReq) (*model.Depart
 		if err != nil {
 			return nil, apperr.BadRequest("上级部门不存在")
 		}
-		if strings.HasPrefix(parent.Path, oldPath) {
+		// oldPath 为空的历史数据无法做前缀判断，跳过该保护（否则任何移动都会被拒绝）
+		if oldPath != "" && strings.HasPrefix(parent.Path, oldPath) {
 			return nil, apperr.BadRequest("不能把部门移动到自己的下级部门")
 		}
 		newPath = parent.Path + strconv.FormatUint(d.ID, 10) + "/"
@@ -195,10 +196,14 @@ func (s *OrgService) UpdateDept(id uint64, req dto.DeptUpsertReq) (*model.Depart
 	d.Sort = req.Sort
 	d.Status = req.Status
 	d.Remark = req.Remark
-	d.WeComDeptID = req.WeComDeptID
-	d.LeaderID = req.LeaderID
-	d.LeaderName = ""
+	// 企微部门 ID 由通讯录同步维护：请求未携带时保留原值，
+	// 否则前端部门表单（不提交该字段）每次保存都会把它清零，导致下次同步重复建部门。
+	if req.WeComDeptID != 0 {
+		d.WeComDeptID = req.WeComDeptID
+	}
+	// 负责人同理：未指定负责人时保留原值，避免普通编辑把导入/同步来的负责人清空。
 	if req.LeaderID > 0 {
+		d.LeaderID = req.LeaderID
 		if leader, err := s.repos.Employee.FindByID(req.LeaderID); err == nil {
 			d.LeaderName = leader.Name
 		}
@@ -378,12 +383,21 @@ func (s *OrgService) UpdateEmployee(operator *model.Employee, id uint64, req dto
 	if err != nil {
 		return nil, apperr.NotFound("员工不存在")
 	}
-	if e.IsSuperAdmin() && !operator.IsSuperAdmin() {
-		return nil, apperr.Forbidden("无权修改超级管理员账号")
+	if !CanManageEmployee(operator, e) {
+		return nil, apperr.Forbidden("无权修改该账号")
 	}
-	role, err := s.validateRole(operator, req.Role)
-	if err != nil {
-		return nil, err
+	// 目标当前是管理员时，只有超管可修改（防止管理员互相改密/停用/降级）
+	if e.Role == model.RoleAdmin && !operator.IsSuperAdmin() {
+		return nil, apperr.Forbidden("无权修改管理员账号")
+	}
+	// role 为空表示「不修改角色」：只有显式传值才校验并更新，避免只改姓名/部门时把管理员降级为普通员工
+	role := ""
+	if strings.TrimSpace(req.Role) != "" {
+		r, err := s.validateRole(operator, req.Role)
+		if err != nil {
+			return nil, err
+		}
+		role = r
 	}
 	e.Name = strings.TrimSpace(req.Name)
 	e.EmployeeNo = req.EmployeeNo
@@ -426,15 +440,49 @@ func (s *OrgService) DeleteEmployee(operator *model.Employee, id uint64) error {
 	if err != nil {
 		return apperr.NotFound("员工不存在")
 	}
-	if e.IsSuperAdmin() && !operator.IsSuperAdmin() {
-		return apperr.Forbidden("无权删除超级管理员账号")
+	if !CanManageEmployee(operator, e) {
+		return apperr.Forbidden("无权停用该账号")
+	}
+	if e.Role == model.RoleAdmin && !operator.IsSuperAdmin() {
+		return apperr.Forbidden("无权停用管理员账号")
 	}
 	return s.repos.Employee.Updates(id, map[string]interface{}{"status": model.StatusDisabled})
 }
 
-func (s *OrgService) ResetPassword(id uint64, password string) error {
+// CanManageEmployee 当前操作人能否管理目标账号（修改资料 / 重置密码 / 停用）。
+// 规则：超管可管理所有人；管理员可管理非超管账号；部门管理员只能管理普通员工。
+func CanManageEmployee(operator, target *model.Employee) bool {
+	if operator == nil || target == nil {
+		return false
+	}
+	if operator.IsSuperAdmin() {
+		return true
+	}
+	if target.Role == model.RoleSuperAdmin {
+		return false
+	}
+	switch operator.Role {
+	case model.RoleAdmin:
+		return true
+	case model.RoleManager:
+		return target.Role == model.RoleUser
+	}
+	return false
+}
+
+func (s *OrgService) ResetPassword(operator *model.Employee, id uint64, password string) error {
+	e, err := s.repos.Employee.FindByID(id)
+	if err != nil {
+		return apperr.NotFound("员工不存在")
+	}
+	if !CanManageEmployee(operator, e) {
+		return apperr.Forbidden("无权重置该账号的密码")
+	}
 	if password == "" {
 		password = "123456"
+	}
+	if len(password) < 6 {
+		return apperr.BadRequest("新密码至少 6 位")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -509,6 +557,7 @@ type SyncResult struct {
 	UserDisabled int   `json:"userDisabled"`
 	DeptTotal    int   `json:"deptTotal"`
 	UserTotal    int   `json:"userTotal"`
+	FailedDepts  int   `json:"failedDepts"` // 成员列表拉取失败的部门数（这些部门不参与「停用已移除成员」）
 	DurationMs   int64 `json:"durationMs"`
 }
 

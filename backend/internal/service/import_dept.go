@@ -30,6 +30,7 @@ func (s *ImportService) importDepts(sd *sheetData, res *dto.ImportResult) dto.Im
 		parentCode string
 		leader     string
 		status     int8
+		hasStatus  bool
 	}
 	var items []pending
 	seen := map[string]int{}
@@ -57,7 +58,8 @@ func (s *ImportService) importDepts(sd *sheetData, res *dto.ImportResult) dto.Im
 			continue
 		}
 		seen[key] = r.num
-		items = append(items, pending{r.num, ent, code, name, parent, leader, parseStatus(r.get(sd.header, "状态"))})
+		st, hasSt := parseStatusOpt(r.get(sd.header, "状态"))
+		items = append(items, pending{r.num, ent, code, name, parent, leader, st, hasSt})
 	}
 
 	// 第一步：确保节点存在
@@ -78,7 +80,8 @@ func (s *ImportService) importDepts(sd *sheetData, res *dto.ImportResult) dto.Im
 				d.LeaderName = it.leader
 				changed = true
 			}
-			if d.Status != it.status {
+			// 状态留空时保持原状态，避免把已停用部门重新启用
+			if it.hasStatus && d.Status != it.status {
 				d.Status = it.status
 				changed = true
 			}
@@ -95,9 +98,13 @@ func (s *ImportService) importDepts(sd *sheetData, res *dto.ImportResult) dto.Im
 			}
 			continue
 		}
+		newStatus := int8(model.StatusEnabled)
+		if it.hasStatus {
+			newStatus = it.status
+		}
 		d := &model.Department{
 			Name: it.name, Code: it.code, EnterpriseCode: it.enterprise,
-			Status: it.status, LeaderName: it.leader, Path: "/", Level: 1,
+			Status: newStatus, LeaderName: it.leader, Path: "/", Level: 1,
 		}
 		if err := s.repos.Dept.Create(d); err != nil {
 			sr.Failed++

@@ -26,7 +26,8 @@ func (s *ImportService) importMembers(sd *sheetData, res *dto.ImportResult) dto.
 		mobile := r.get(sd.header, "手机号")
 		rawPosition := r.get(sd.header, "岗位固定编码")
 		areaCode := r.get(sd.header, "所属区域编码")
-		status := parseStatus(r.get(sd.header, "状态"))
+		// 状态留空 = 未指定：更新已有账号时保持原状态，避免把已停用账号重新启用
+		status, hasStatus := parseStatusOpt(r.get(sd.header, "状态"))
 
 		if username == "" {
 			sr.Failed++
@@ -100,6 +101,12 @@ func (s *ImportService) importMembers(sd *sheetData, res *dto.ImportResult) dto.
 			continue
 		}
 		if err == nil {
+			// 超管 / 管理员账号不允许通过表格导入改写（防止误停用、误降级或迁移）
+			if e.Role == model.RoleSuperAdmin || e.Role == model.RoleAdmin {
+				sr.Failed++
+				s.fail(res, SheetMember, r.num, "工号", username, "该工号对应管理员账号，已跳过（请在组织架构中维护）")
+				continue
+			}
 			changed := false
 			if e.Name != name {
 				e.Name = name
@@ -131,7 +138,8 @@ func (s *ImportService) importMembers(sd *sheetData, res *dto.ImportResult) dto.
 				s.fillDeptSnapshot(e)
 				changed = true
 			}
-			if e.Status != status {
+			// 状态留空时保持原状态（hasStatus=false），避免「空白即启用」复活已停用账号
+			if hasStatus && e.Status != status {
 				e.Status = status
 				changed = true
 			}
@@ -147,9 +155,13 @@ func (s *ImportService) importMembers(sd *sheetData, res *dto.ImportResult) dto.
 			}
 		} else {
 			hash, _ := HashPassword("123456")
+			newStatus := int8(model.StatusEnabled)
+			if hasStatus {
+				newStatus = status
+			}
 			ne := &model.Employee{
 				Username: username, PasswordHash: hash, Name: name, EmployeeNo: username,
-				Mobile: mobile, EnterpriseCode: ent, Role: model.RoleUser, Status: status,
+				Mobile: mobile, EnterpriseCode: ent, Role: model.RoleUser, Status: newStatus,
 				PositionCode: positionCode, PositionName: model.PositionNameOf(positionCode),
 				DeptID: deptID,
 			}

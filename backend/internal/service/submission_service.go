@@ -192,6 +192,10 @@ func (s *SubmissionService) List(emp *model.Employee, q dto.SubmissionQuery) ([]
 			return nil, 0, apperr.Forbidden("查看提交记录功能已关闭")
 		}
 		f.EmployeeID = emp.ID
+		// 与详情页 canView 保持一致：表单关闭了「员工可查看本人记录」时，列表也不应显示该表单记录
+		if ids, err := s.selfViewFormIDs(); err == nil && ids != nil {
+			f.FormIDs = ids
+		}
 	} else {
 		if !emp.IsAdminLike() {
 			return nil, 0, apperr.Forbidden("无权查看全部记录")
@@ -622,8 +626,31 @@ type MineSummary struct {
 	Canceled int64 `json:"canceled"`
 }
 
+// selfViewFormIDs 返回「允许员工查看本人记录」的表单 ID 列表。
+// 全部表单都允许时返回 nil（表示不做 FormID 限制，避免多一次 IN 查询）。
+func (s *SubmissionService) selfViewFormIDs() ([]uint64, error) {
+	forms, err := s.repos.Form.ListAll()
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(forms))
+	for i := range forms {
+		if forms[i].AllowSelfView {
+			ids = append(ids, forms[i].ID)
+		}
+	}
+	if len(ids) == len(forms) {
+		return nil, nil
+	}
+	return ids, nil
+}
+
 func (s *SubmissionService) MineSummary(emp *model.Employee) (*MineSummary, error) {
-	list, err := s.repos.Submission.ListAll(repository.SubmissionFilter{EmployeeID: emp.ID}, 0)
+	filter := repository.SubmissionFilter{EmployeeID: emp.ID}
+	if ids, err := s.selfViewFormIDs(); err == nil && ids != nil {
+		filter.FormIDs = ids
+	}
+	list, err := s.repos.Submission.ListAll(filter, 0)
 	if err != nil {
 		return nil, err
 	}

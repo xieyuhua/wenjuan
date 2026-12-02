@@ -53,6 +53,10 @@ func registerAuthSubmission(auth *gin.RouterGroup, app *App) {
 	auth.GET("/my/submissions", h.Submission.Mine)
 	auth.GET("/my/submissions/summary", h.Submission.MineSummary)
 	auth.GET("/my/export", h.Submission.MineExport)
+	// 表单提交记录（按表单配置的导出权限：全部成员 / 仅指定工号 / 关闭）
+	auth.GET("/my/exportable-forms", h.Submission.ExportableForms)
+	auth.GET("/my/form-records", h.Submission.FormRecords)
+	auth.GET("/my/form-export", h.Submission.ExportFormRecords)
 	auth.GET("/submissions/:id", h.Submission.Detail)
 	auth.POST("/submissions/:id/cancel", h.Submission.Cancel)
 

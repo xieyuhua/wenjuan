@@ -135,6 +135,9 @@ func (s *BookingService) GuestBook(req dto.GuestBookingReq, ip string) (*model.B
 
 // GuestOrders 凭手机号查看自己的外部预约
 func (s *BookingService) GuestOrders(mobile string) ([]GuestOrderView, error) {
+	if !s.GuestEnabled() {
+		return nil, apperr.Forbidden("外部预约已关闭")
+	}
 	mobile = strings.TrimSpace(mobile)
 	if !mobilePattern.MatchString(mobile) {
 		return nil, apperr.BadRequest("请填写正确的 11 位手机号")
@@ -162,9 +165,16 @@ func (s *BookingService) GuestOrders(mobile string) ([]GuestOrderView, error) {
 
 // GuestCancel 外部预约：凭手机号取消自己的预约
 func (s *BookingService) GuestCancel(mobile string, id uint64, reason string) (*model.BookingOrder, error) {
+	if !s.GuestEnabled() {
+		return nil, apperr.Forbidden("外部预约已关闭")
+	}
 	mobile = strings.TrimSpace(mobile)
 	if !mobilePattern.MatchString(mobile) {
 		return nil, apperr.BadRequest("请填写正确的 11 位手机号")
+	}
+	// 取消属于写操作，单独限流，防止对已知手机号持续尝试
+	if !guestBookingLimiter.allow("cancel:"+mobile, 10, time.Minute) {
+		return nil, apperr.BadRequest("操作过于频繁，请稍后再试")
 	}
 	o, err := s.repos.Booking.FindOrder(id)
 	if err != nil {

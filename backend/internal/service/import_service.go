@@ -220,6 +220,15 @@ func parseStatus(v string) int8 {
 	}
 }
 
+// parseStatusOpt 与 parseStatus 相同，但空白值返回「未指定」。
+// 导入更新已有数据时应使用它：留空表示保持原状态，避免把已停用账号/门店/部门重新启用。
+func parseStatusOpt(v string) (int8, bool) {
+	if strings.TrimSpace(cleanCell(v)) == "" {
+		return 0, false
+	}
+	return parseStatus(v), true
+}
+
 // ---------- 导出核查 ----------
 
 func writeRow(f *excelize.File, sheet string, row int, values []string, style int) {

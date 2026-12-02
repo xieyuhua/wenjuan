@@ -139,8 +139,8 @@ func (s *BookingService) ImportShifts(rd io.Reader) (*dto.ShiftImportResult, err
 		capacity := 0
 		if capText != "" {
 			v, cerr := strconv.Atoi(capText)
-			if cerr != nil || v < 0 {
-				fail("名额应为 0 或正整数（0 表示不限人数）")
+			if cerr != nil || v < 0 || v > 999 {
+				fail("名额应为 0~999 的整数（0 表示不限人数）")
 				continue
 			}
 			capacity = v
@@ -202,14 +202,17 @@ func normalizeShiftDate(v string) (string, error) {
 	}
 	s = strings.NewReplacer("/", "-", ".", "-", "年", "-", "月", "-", "日", "").Replace(s)
 	s = strings.Trim(s, "-")
-	if fv, err := strconv.ParseFloat(s, 64); err == nil && fv > 0 {
-		base := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
-		return base.AddDate(0, 0, int(fv)).Format("2006-01-02"), nil
-	}
+	// 先按常见日期写法解析，避免 20261110 / 2026-11-10 被误当成 Excel 序列号
 	for _, layout := range []string{"2006-01-02", "2006-1-2", "20060102"} {
 		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
 			return t.Format("2006-01-02"), nil
 		}
+	}
+	// 仍为纯数字时只接受 Excel 日期序列号的有效区间（约 1954-2119 年）；
+	// 超出区间（如 20261110）按格式错误处理，避免写入公元数万年的错误日期。
+	if fv, err := strconv.ParseFloat(s, 64); err == nil && fv >= 20000 && fv <= 80000 {
+		base := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
+		return base.AddDate(0, 0, int(fv)).Format("2006-01-02"), nil
 	}
 	return "", fmt.Errorf("日期 %s 格式应为 2026-11-10", v)
 }

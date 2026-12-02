@@ -158,7 +158,7 @@ func (h *OrgHandler) ResetPassword(c *gin.Context) {
 		Password string `json:"password"`
 	}
 	_ = c.ShouldBindJSON(&req)
-	if err := h.svc.Org.ResetPassword(id, req.Password); err != nil {
+	if err := h.svc.Org.ResetPassword(currentUser(c), id, req.Password); err != nil {
 		response.Fail(c, err)
 		return
 	}

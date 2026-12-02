@@ -239,13 +239,35 @@ func (s *BookingService) CanCheckin(emp *model.Employee, o *model.BookingOrder) 
 	}
 }
 
+// canViewOrder 当前登录人能否查看该预约（本人 / 同门店员工（查看范围为 store 时）/ 后台账号）。
+func (s *BookingService) canViewOrder(emp *model.Employee, o *model.BookingOrder) bool {
+	if emp == nil || o == nil {
+		return false
+	}
+	if emp.IsAdminLike() {
+		return true
+	}
+	if o.EmployeeID == emp.ID {
+		return true
+	}
+	if s.setting.BookingViewMode() == BookingViewStore && emp.StoreID > 0 && emp.StoreID == o.StoreID {
+		return true
+	}
+	return false
+}
+
 // Checkin 移动端确认到店（booked / confirmed → done）。
 func (s *BookingService) Checkin(emp *model.Employee, id uint64) (*model.BookingOrder, error) {
 	o, err := s.repos.Booking.FindOrder(id)
 	if err != nil {
 		return nil, apperr.NotFound("预约记录不存在")
 	}
+	// 已完成订单：幂等返回前先校验查看权限，避免任何登录员工遍历 id 读取他人预约信息
 	if o.Status == model.BookingStatusDone {
+		ok, reason := s.CanCheckin(emp, o)
+		if !ok && !s.canViewOrder(emp, o) {
+			return nil, apperr.Forbidden("%s", reason)
+		}
 		return o, nil
 	}
 	ok, reason := s.CanCheckin(emp, o)

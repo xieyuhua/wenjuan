@@ -35,7 +35,8 @@ func (s *StoreService) Search(keyword string, limit int) ([]model.Store, error) 
 func (s *StoreService) List(q dto.StoreQuery) ([]model.Store, int64, error) {
 	q.Normalize()
 	f := repository.StoreFilter{
-		Keyword: q.Keyword, Region: q.Region, Status: q.Status, DeptID: q.DeptID,
+		Keyword: q.Keyword, Region: q.Region, AreaCode: q.AreaCode,
+		Status: q.Status, DeptID: q.DeptID,
 		Page: q.Page, PageSize: q.PageSize,
 	}
 	list, total, err := s.repos.Store.List(f)

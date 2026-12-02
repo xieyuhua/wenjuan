@@ -34,7 +34,13 @@ func (s *AuthService) LoginWithPassword(username, password string) (*dto.LoginRe
 		return nil, apperr.Forbidden("账号密码登录已关闭，请使用企业微信登录")
 	}
 	username = strings.TrimSpace(username)
+	// 支持「账号 / 工号」两种登录名：先按用户名精确匹配，未命中再按工号匹配
 	e, err := s.repos.Employee.FindByUsername(username)
+	if err != nil {
+		if byNo, nerr := s.repos.Employee.FindByEmployeeNo(username); nerr == nil {
+			e, err = byNo, nil
+		}
+	}
 	if err != nil {
 		return nil, apperr.BadRequest("账号或密码错误")
 	}

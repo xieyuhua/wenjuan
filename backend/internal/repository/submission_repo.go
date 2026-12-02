@@ -11,7 +11,9 @@ import (
 type SubmissionRepo struct{ db *gorm.DB }
 
 type SubmissionFilter struct {
-	FormID       uint64
+	FormID uint64
+	// FormIDs 限定表单范围（空表示不限）；用于按表单开关过滤（如「员工可查看本人记录」）
+	FormIDs      []uint64
 	EmployeeID   uint64
 	DeptID       uint64
 	DeptPath     string
@@ -33,6 +35,9 @@ func (r *SubmissionRepo) DB() *gorm.DB { return r.db }
 func (r *SubmissionRepo) applyFilter(q *gorm.DB, f SubmissionFilter) *gorm.DB {
 	if f.FormID > 0 {
 		q = q.Where("form_id = ?", f.FormID)
+	}
+	if len(f.FormIDs) > 0 {
+		q = q.Where("form_id IN ?", f.FormIDs)
 	}
 	if f.FormType != "" {
 		q = q.Where("form_type = ?", f.FormType)

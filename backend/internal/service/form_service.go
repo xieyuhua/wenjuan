@@ -205,6 +205,10 @@ func (s *FormService) Create(req dto.FormUpsertReq, operator *model.Employee) (*
 	if err != nil {
 		return nil, err
 	}
+	exportMode, exportNosJSON, err := s.normalizeRecordExport(req)
+	if err != nil {
+		return nil, err
+	}
 	startAt, err := parseTimePtr(req.StartAt)
 	if err != nil {
 		return nil, apperr.BadRequest("开始时间格式不正确")
@@ -237,11 +241,14 @@ func (s *FormService) Create(req dto.FormUpsertReq, operator *model.Employee) (*
 		AllowExport:   true,
 		RequireStore:  req.Type == model.FormTypeVerify,
 		ScopeDeptIDs:  scopeJSON,
-		StartAt:       startAt,
-		EndAt:         endAt,
-		Sort:          req.Sort,
-		CreatedBy:     operator.ID,
-		CreatorName:   operator.Name,
+
+		RecordExportMode:   exportMode,
+		RecordExportEmpNos: exportNosJSON,
+		StartAt:            startAt,
+		EndAt:              endAt,
+		Sort:               req.Sort,
+		CreatedBy:          operator.ID,
+		CreatorName:        operator.Name,
 	}
 	applyFormSwitches(f, req)
 	if err := s.repos.Form.Create(f); err != nil {
@@ -266,6 +273,15 @@ func (s *FormService) Update(id uint64, req dto.FormUpsertReq, operator *model.E
 	scopeJSON, err := model.EncodeJSON(req.ScopeDeptIDs)
 	if err != nil {
 		return nil, err
+	}
+	// 未携带导出权限字段时保持原值（避免旧客户端/其它保存路径把它重置为默认）
+	if strings.TrimSpace(req.RecordExportMode) != "" || req.RecordExportEmpNos != nil {
+		exportMode, exportNosJSON, err := s.normalizeRecordExport(req)
+		if err != nil {
+			return nil, err
+		}
+		f.RecordExportMode = exportMode
+		f.RecordExportEmpNos = exportNosJSON
 	}
 	startAt, err := parseTimePtr(req.StartAt)
 	if err != nil {
@@ -299,6 +315,82 @@ func (s *FormService) Update(id uint64, req dto.FormUpsertReq, operator *model.E
 		return nil, err
 	}
 	return f, nil
+}
+
+// normalizeRecordExport 归一员工端「表单提交记录」查看 / 导出权限。
+// mode=all 清空工号；mode=employee 至少需要一个工号；off 保留工号方便下次切回。
+func (s *FormService) normalizeRecordExport(req dto.FormUpsertReq) (string, model.JSONRaw, error) {
+	mode := strings.ToLower(strings.TrimSpace(req.RecordExportMode))
+	switch mode {
+	case model.RecordExportEmployee, model.RecordExportOff:
+	case model.RecordExportAll, "":
+		mode = model.RecordExportAll
+	default:
+		return "", nil, apperr.BadRequest("员工端记录导出权限取值不合法：%s", req.RecordExportMode)
+	}
+	seen := make(map[string]struct{}, len(req.RecordExportEmpNos))
+	nos := make([]string, 0, len(req.RecordExportEmpNos))
+	for _, it := range req.RecordExportEmpNos {
+		no := strings.TrimSpace(it)
+		if no == "" {
+			continue
+		}
+		key := strings.ToLower(no)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		nos = append(nos, no)
+	}
+	if mode == model.RecordExportEmployee && len(nos) == 0 {
+		return "", nil, apperr.BadRequest("选择「仅指定工号」时，请至少填写一个工号")
+	}
+	if mode == model.RecordExportAll {
+		nos = nil
+	}
+	raw, err := model.EncodeJSON(nos)
+	if err != nil {
+		return "", nil, err
+	}
+	return mode, raw, nil
+}
+
+// CheckRecordExportAccess 员工端记录查看 / 导出的完整校验：
+// ① 表单本身对该员工可见（启用 + 部门范围）；② 表单的导出权限档位允许。
+// 管理员 / 超管豁免（后台始终可导出）。
+func (s *FormService) CheckRecordExportAccess(f *model.Form, emp *model.Employee) error {
+	if f == nil || emp == nil {
+		return apperr.Forbidden("无权访问该表单")
+	}
+	if emp.IsAdminLike() {
+		return nil
+	}
+	if !s.visibleTo(f, emp) {
+		return apperr.Forbidden("无权访问该表单")
+	}
+	if !s.RecordExportAllowed(f, emp) {
+		return apperr.Forbidden("没有该表单记录查看 / 导出权限，请联系管理员")
+	}
+	return nil
+}
+
+// RecordExportAllowed 当前员工能否在员工端查看 / 导出该表单的全部提交记录。
+// 管理员与超管不受该限制（后台始终可导出）。
+func (s *FormService) RecordExportAllowed(f *model.Form, emp *model.Employee) bool {
+	if f == nil || emp == nil {
+		return false
+	}
+	if emp.IsAdminLike() {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(f.RecordExportMode)) {
+	case model.RecordExportOff:
+		return false
+	case model.RecordExportEmployee:
+		return f.HasRecordExporter(emp.EmployeeNo)
+	default:
+		return true
+	}
 }
 
 func applyFormSwitches(f *model.Form, req dto.FormUpsertReq) {

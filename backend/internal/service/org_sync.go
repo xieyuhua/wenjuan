@@ -284,9 +284,13 @@ func (s *OrgService) syncFromWeCom(disableMissing bool, report func(phase string
 	}
 
 	seen := make(map[string]bool, len(emps))
+	// 成员列表拉取失败的部门：这些部门的成员不能判定为「已移除」，避免接口抖动导致误停用
+	failedDepts := make(map[uint64]bool)
 	for i, wd := range wdepts {
 		users, uerr := s.wecom.GetDeptUsers(wd.ID)
-		if uerr == nil {
+		if uerr != nil {
+			failedDepts[wecomToLocal[wd.ID]] = true
+		} else {
 			localDeptID := wecomToLocal[wd.ID]
 			for _, u := range users {
 				if strings.TrimSpace(u.UserID) == "" {
@@ -309,6 +313,7 @@ func (s *OrgService) syncFromWeCom(disableMissing bool, report func(phase string
 		}
 	}
 	res.UserTotal = len(seen)
+	res.FailedDepts = len(failedDepts)
 
 	// 可选：把企业微信里已不存在的成员停用（不物理删除，历史记录不受影响）
 	// 安全策略：① 本次没拉到任何成员时一律不停用（防止接口异常导致误停用）
@@ -335,6 +340,9 @@ func (s *OrgService) syncFromWeCom(disableMissing bool, report func(phase string
 			}
 			if !syncedDepts[e.DeptID] {
 				continue
+			}
+			if failedDepts[e.DeptID] {
+				continue // 该部门成员列表拉取失败，不能判定成员已移除
 			}
 			if err := s.repos.Employee.Updates(e.ID, map[string]interface{}{"status": model.StatusDisabled}); err == nil {
 				res.UserDisabled++

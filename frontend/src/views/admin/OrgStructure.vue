@@ -488,6 +488,10 @@ function openEmpCreate() {
 }
 
 function openEmpEdit(row: any) {
+  if (!canManage(row)) {
+    ElMessage.warning('无权修改该账号')
+    return
+  }
   Object.assign(empForm, {
     id: row.id,
     username: row.username,
@@ -526,7 +530,21 @@ async function saveEmp() {
   }
 }
 
+/** 与后端 CanManageEmployee 对齐：超管可管所有人；管理员可管非超管；部门管理员只能管普通员工 */
+function canManage(row: any) {
+  const myRole = user.profile?.role || ''
+  if (myRole === 'super_admin') return true
+  if (row.role === 'super_admin') return false
+  if (myRole === 'admin') return true
+  if (myRole === 'manager') return row.role === 'user'
+  return false
+}
+
 async function resetPwd(row: any) {
+  if (!canManage(row)) {
+    ElMessage.warning('无权重置该账号的密码')
+    return
+  }
   const { value } = await ElMessageBox.prompt(`为「${row.name}」设置新密码（留空则重置为 123456）`, '重置密码', {
     confirmButtonText: '确定',
     cancelButtonText: '取消'
@@ -537,6 +555,10 @@ async function resetPwd(row: any) {
 }
 
 async function removeEmp(row: any) {
+  if (!canManage(row)) {
+    ElMessage.warning('无权停用该账号')
+    return
+  }
   try {
     await ElMessageBox.confirm(`确定停用员工「${row.name}」？`, '停用员工', { type: 'warning' })
   } catch {

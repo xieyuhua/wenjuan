@@ -23,8 +23,12 @@ func (r *StoreRepo) DB() *gorm.DB { return r.db }
 
 // Search 门店下拉搜索：按名称/编码/城市模糊匹配，仅返回启用门店。
 func (r *StoreRepo) Search(keyword string, limit int) ([]model.Store, error) {
-	if limit <= 0 || limit > 100 {
+	// 超出上限收敛到上限（而不是回落到 20，否则调用方传 200 只能拿到 20 家店）
+	if limit <= 0 {
 		limit = 20
+	}
+	if limit > 500 {
+		limit = 500
 	}
 	q := r.db.Model(&model.Store{}).Where("status = ?", model.StatusEnabled)
 	if kw := strings.TrimSpace(keyword); kw != "" {

@@ -50,6 +50,10 @@ export interface FormItem {
   maxSubmitPerUser: number
   allowSelfView: boolean
   allowExport: boolean
+  /** 员工端「表单提交记录」查看 / 导出权限：all 全部成员 / employee 仅指定工号 / off 关闭 */
+  recordExportMode: 'all' | 'employee' | 'off' | string
+  /** 指定工号（recordExportMode=employee 时生效） */
+  recordExportEmpNos: string[] | null
   requireStore: boolean
   adminOnly: boolean
   scopeDeptIds: number[] | null
@@ -113,6 +117,14 @@ export interface Submission {
 
 /** 核销档位：admin 仅后台 / self 本人 / peer 本人+同部门 / dept 本部门及下级 / all 全部可见范围 */
 export type VerifyMode = 'admin' | 'self' | 'peer' | 'dept' | 'all'
+
+/** 员工端可查看 / 导出记录的表单 */
+export interface ExportableFormOption {
+  id: number
+  title: string
+  type: 'collect' | 'verify' | string
+  submissionCount: number
+}
 
 /** 核销台可选表单 */
 export interface VerifyFormOption {

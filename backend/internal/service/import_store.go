@@ -60,6 +60,8 @@ func (s *ImportService) importStores(sd *sheetData, res *dto.ImportResult) dto.I
 		}
 
 		st, err := s.repos.Store.FindByEnterpriseCode(ent, code)
+		// 状态留空 = 未指定：新建按启用，更新已有门店时保持原状态
+		status, hasStatus := parseStatusOpt(r.get(sd.header, "状态"))
 		fields := map[string]interface{}{
 			"enterprise_code": ent,
 			"name":            name,
@@ -72,7 +74,9 @@ func (s *ImportService) importStores(sd *sheetData, res *dto.ImportResult) dto.I
 			"manager":         r.get(sd.header, "店长"),
 			"manager_mobile":  r.get(sd.header, "店长手机"),
 			"phone":           r.get(sd.header, "联系电话"),
-			"status":          parseStatus(r.get(sd.header, "状态")),
+		}
+		if hasStatus {
+			fields["status"] = status
 		}
 		if err != nil {
 			if !repository.IsNotFound(err) {
@@ -80,13 +84,17 @@ func (s *ImportService) importStores(sd *sheetData, res *dto.ImportResult) dto.I
 				s.fail(res, SheetStore, r.num, "门店编码", code, "查询失败："+err.Error())
 				continue
 			}
+			newStatus := int8(model.StatusEnabled)
+			if hasStatus {
+				newStatus = status
+			}
 			ns := &model.Store{
 				Code: code, EnterpriseCode: ent, Name: name, AreaCode: area,
 				ShortName: fields["short_name"].(string), Province: fields["province"].(string),
 				City: fields["city"].(string), District: fields["district"].(string),
 				Address: fields["address"].(string), Manager: fields["manager"].(string),
 				ManagerMobile: fields["manager_mobile"].(string), Phone: fields["phone"].(string),
-				DeptID: deptID, DeptName: deptName, Status: fields["status"].(int8),
+				DeptID: deptID, DeptName: deptName, Status: newStatus,
 			}
 			if err := s.repos.Store.Create(ns); err != nil {
 				sr.Failed++
@@ -127,8 +135,10 @@ func (s *ImportService) importStores(sd *sheetData, res *dto.ImportResult) dto.I
 				delete(fields, k)
 			}
 		}
-		if st.Status != fields["status"].(int8) {
+		if hasStatus && st.Status != status {
 			changed = true
+		} else if !hasStatus {
+			delete(fields, "status")
 		}
 		if deptID > 0 && st.DeptID != deptID {
 			changed = true

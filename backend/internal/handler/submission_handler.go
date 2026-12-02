@@ -223,6 +223,49 @@ func (h *SubmissionHandler) Export(c *gin.Context) {
 	c.Data(200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", res.Data)
 }
 
+// ExportableForms 员工端可查看 / 导出记录的表单（表单配置了导出权限才会出现）
+// GET /api/my/exportable-forms
+func (h *SubmissionHandler) ExportableForms(c *gin.Context) {
+	list, err := h.svc.Export.ExportableForms(currentUser(c))
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, gin.H{"list": list})
+}
+
+// FormRecords 查看某个表单的全部提交记录（需该表单的导出权限）
+// GET /api/my/form-records?formId=1
+func (h *SubmissionHandler) FormRecords(c *gin.Context) {
+	var q dto.FormRecordsQuery
+	if !bindQuery(c, &q) {
+		return
+	}
+	list, total, err := h.svc.Export.FormRecords(currentUser(c), q)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, pagination.NewResult(list, total, q.Query))
+}
+
+// ExportFormRecords 导出表单记录（formId 为空 = 全部可导出表单，每个表单一个 Sheet）
+// GET /api/my/form-export?formId=1
+func (h *SubmissionHandler) ExportFormRecords(c *gin.Context) {
+	var q dto.FormRecordsExportQuery
+	if !bindQuery(c, &q) {
+		return
+	}
+	res, err := h.svc.Export.ExportFormRecords(currentUser(c), q)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="form-records.xlsx"; filename*=UTF-8''%s`, url.PathEscape(res.Filename)))
+	c.Header("X-Export-Rows", fmt.Sprint(res.Rows))
+	c.Data(200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", res.Data)
+}
+
 // MineExport 导出我自己的记录
 // GET /api/submissions/mine/export
 func (h *SubmissionHandler) MineExport(c *gin.Context) {

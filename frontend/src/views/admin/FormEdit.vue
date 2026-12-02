@@ -139,10 +139,38 @@
             <el-col :md="8" :xs="24">
               <div class="switch-item">
                 <div>
-                  <div class="s-label">允许导出</div>
-                  <div class="s-desc">后台可导出该表单数据</div>
+                  <div class="s-label">允许后台导出</div>
+                  <div class="s-desc">管理员在后台导出该表单数据</div>
                 </div>
                 <el-switch v-model="form.allowExport" />
+              </div>
+            </el-col>
+            <el-col :md="16" :xs="24">
+              <div class="switch-item">
+                <div class="export-mode">
+                  <div>
+                    <div class="s-label">员工端记录导出权限</div>
+                    <div class="s-desc">员工可在「我的记录」查看并导出该表单全部提交记录（一个表单一个 Sheet）</div>
+                  </div>
+                  <el-radio-group v-model="form.recordExportMode" size="small">
+                    <el-radio-button value="all">全部成员</el-radio-button>
+                    <el-radio-button value="employee">仅指定工号</el-radio-button>
+                    <el-radio-button value="off">关闭</el-radio-button>
+                  </el-radio-group>
+                </div>
+                <el-select
+                  v-if="form.recordExportMode === 'employee'"
+                  v-model="form.recordExportEmpNos"
+                  multiple
+                  filterable
+                  allow-create
+                  default-first-option
+                  :reserve-keyword="false"
+                  placeholder="输入工号后回车，可填多个"
+                  style="width: 100%; margin-top: 10px"
+                >
+                  <el-option v-for="no in form.recordExportEmpNos" :key="no" :label="no" :value="no" />
+                </el-select>
               </div>
             </el-col>
             <el-col :md="8" :xs="24">
@@ -452,6 +480,8 @@ const form = reactive<any>({
   maxSubmitPerUser: 0,
   allowSelfView: true,
   allowExport: true,
+  recordExportMode: 'all',
+  recordExportEmpNos: [] as string[],
   requireStore: true,
   adminOnly: false,
   scopeDeptIds: [] as number[],
@@ -633,6 +663,8 @@ async function loadForm() {
     ...res,
     fields: res.fields || [],
     scopeDeptIds: res.scopeDeptIds || [],
+    recordExportMode: res.recordExportMode || 'all',
+    recordExportEmpNos: res.recordExportEmpNos || [],
     startAt: res.startAt || '',
     endAt: res.endAt || ''
   })
@@ -645,6 +677,10 @@ async function save() {
     return
   }
   if (form.type === 'verify') form.needVerify = true
+  if (form.recordExportMode === 'employee' && !form.recordExportEmpNos.length) {
+    ElMessage.warning('记录导出权限选择「仅指定工号」时，请至少填写一个工号')
+    return
+  }
   saving.value = true
   try {
     const payload = { ...form, fields: form.fields }
@@ -752,6 +788,14 @@ onMounted(async () => {
   font-size: 11px;
   color: var(--text-light);
   margin-top: 2px;
+}
+
+.export-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .mt0 {

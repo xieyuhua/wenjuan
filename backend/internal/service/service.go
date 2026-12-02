@@ -34,7 +34,7 @@ func New(repos *repository.Repos, cfg *config.Config, jwtMgr *jwtutil.Manager) *
 	store := NewStoreService(repos, org)
 	form := NewFormService(repos, setting)
 	submission := NewSubmissionService(repos, setting, org, form)
-	export := NewExportService(repos, cfg, setting, org)
+	export := NewExportService(repos, cfg, setting, org, form)
 	upload := NewUploadService(repos, cfg)
 	importSvc := NewImportService(repos, org)
 	logSvc := NewLogService(repos.Log)

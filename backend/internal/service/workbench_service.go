@@ -204,6 +204,17 @@ func (s *WorkbenchService) Open(emp *model.Employee, appID uint64) (*dto.Workben
 	if cat, err := s.repos.Workbench.FindCategory(app.CategoryID); err == nil && !cat.IsEnabled() {
 		return nil, apperr.BadRequest("该入口所属分类已停用")
 	}
+	// 与工作台列表同一套可见范围 / 模块门禁校验，避免绕过列表直接打开受限入口
+	deptPaths, err := s.deptPathMap()
+	if err != nil {
+		return nil, err
+	}
+	if !s.visibleTo(emp, app, deptPaths) {
+		return nil, apperr.Forbidden("你没有该入口的访问权限")
+	}
+	if app.ModuleKey != "" && !s.plugins.Allows(emp, app.ModuleKey) {
+		return nil, apperr.Forbidden("该入口所属模块不可用，请联系管理员")
+	}
 	finalURL, authPart := s.buildOpenURL(app, emp)
 	if err := s.repos.Workbench.IncrAppClick(app.ID); err != nil {
 		// 计数失败不影响打开
