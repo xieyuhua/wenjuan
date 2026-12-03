@@ -4,6 +4,9 @@ import { toQuery } from '../query'
 /** 后台 · 门店维护 + 门店/组织/人员统一 Excel 导入导出（含关联核查） */
 export const adminStoreApi = {
   storeList: (params: any) => http.get<any, any>('/admin/stores', { params }),
+  /** 门店下拉远程搜索（编码 / 名称 / 城市），仅返回启用门店 */
+  storeSearch: (keyword: string, limit = 30) =>
+    http.get<any, any>('/stores/search', { params: { keyword, limit } }),
   storeRegions: () => http.get<any, any>('/admin/stores/regions'),
   storeMembers: (id: number | string) => http.get<any, any>(`/admin/stores/${id}/members`),
   createStore: (payload: any) => http.post<any, any>('/admin/stores', payload),

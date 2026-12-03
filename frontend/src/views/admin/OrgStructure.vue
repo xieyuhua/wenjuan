@@ -212,12 +212,17 @@
               <el-select
                 v-model="empForm.storeCode"
                 filterable
+                remote
+                :remote-method="searchStores"
+                :loading="storeLoading"
                 clearable
                 allow-create
-                placeholder="按门店编码关联门店"
+                placeholder="输入门店编码 / 名称搜索"
                 style="width: 100%"
+                @visible-change="(v: boolean) => v && !storeOptions.length && searchStores('')"
               >
                 <el-option v-for="s in storeOptions" :key="s.code" :label="`${s.code} ${s.name}`" :value="s.code" />
+                <div v-if="!storeLoading && !storeOptions.length" class="emp-empty">未搜索到门店</div>
               </el-select>
             </el-form-item>
           </el-col>
@@ -319,6 +324,7 @@ const loading = ref(false)
 const saving = ref(false)
 const importOpen = ref(false)
 const storeOptions = ref<any[]>([])
+const storeLoading = ref(false)
 const currentDeptId = ref<number | undefined>()
 const currentDeptName = ref('')
 const deptDialog = ref(false)
@@ -645,9 +651,31 @@ function pollSync() {
 
 onUnmounted(() => window.clearTimeout(syncTimer))
 
+/** 远程搜索门店（编码 / 名称 / 城市），并把当前已选编码并入结果以回显 */
+async function searchStores(keyword: string) {
+  storeLoading.value = true
+  try {
+    const res = await adminApi.storeSearch((keyword || '').trim(), 30)
+    let list = res.list || []
+    const cur = (empForm.storeCode || '').trim()
+    if (cur && !list.some((s: any) => s.code === cur)) {
+      try {
+        const one = await adminApi.storeList({ page: 1, pageSize: 1, keyword: cur })
+        if (one.list && one.list[0]) list = [one.list[0], ...list]
+      } catch {
+        /* 忽略：回显失败不影响搜索 */
+      }
+    }
+    storeOptions.value = list
+  } catch {
+    storeOptions.value = []
+  } finally {
+    storeLoading.value = false
+  }
+}
+
 async function loadStoreOptions() {
-  const res = await adminApi.storeList({ page: 1, pageSize: 200 })
-  storeOptions.value = res.list || []
+  await searchStores('')
 }
 
 function exportAll() {
@@ -668,6 +696,13 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.emp-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-light);
+}
+
 .org-page {
   display: grid;
   grid-template-columns: var(--tree-w, 300px) 6px minmax(0, 1fr);
