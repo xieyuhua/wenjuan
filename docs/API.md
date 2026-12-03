@@ -226,7 +226,7 @@
 | GET | `/my/form-records?formId=1&page=1&pageSize=20` | 指定表单的全部提交记录（需有该表单导出权限） |
 | GET | `/my/form-export?formId=1` | 导出指定表单；不带 `formId` 导出全部可导出表单，**一个表单一个 Sheet** |
 
-表单字段 `recordExportMode`：`all` 全部成员（默认）/ `employee` 仅指定工号（`recordExportEmpNos` 为工号数组）/ `off` 关闭（员工端不可见，后台仍可导出）。管理员与超管不受该字段限制；全局开关 `switch.export` 关闭时以上接口统一返回「导出功能已关闭」。
+表单字段 `recordExportMode`：`all` 全部成员（默认）/ `employee` 仅指定工号（`recordExportEmpNos` 工号数组）/ `dept` 指定部门含下级 + 指定工号（`recordExportDeptIds` 部门 ID 数组，可与 `recordExportEmpNos` 组合，命中其一即可）/ `off` 关闭（员工端不可见，后台仍可导出）。管理员与超管不受该字段限制（dept 模式下「可见」需同时满足表单的 `scopeDeptIds` 可见范围）；全局开关 `switch.export` 关闭时以上接口统一返回「导出功能已关闭」。
 
 ### 2.8 记录详情
 
@@ -506,6 +506,8 @@
   "allowSelfView": true,
   "allowExport": true,
   "recordExportMode": "all",
+  "recordExportEmpNos": [],
+  "recordExportDeptIds": [],
   "recordExportEmpNos": [],
   "requireStore": true,
   "adminOnly": false,

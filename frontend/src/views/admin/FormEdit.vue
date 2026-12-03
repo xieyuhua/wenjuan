@@ -155,18 +155,32 @@
                   <el-radio-group v-model="form.recordExportMode" size="small">
                     <el-radio-button value="all">全部成员</el-radio-button>
                     <el-radio-button value="employee">仅指定工号</el-radio-button>
+                    <el-radio-button value="dept">指定部门</el-radio-button>
                     <el-radio-button value="off">关闭</el-radio-button>
                   </el-radio-group>
                 </div>
+                <el-tree-select
+                  v-if="form.recordExportMode === 'dept'"
+                  v-model="form.recordExportDeptIds"
+                  :data="deptTree"
+                  multiple
+                  show-checkbox
+                  check-strictly
+                  :render-after-expand="false"
+                  :props="{ label: 'name', children: 'children' }"
+                  node-key="id"
+                  placeholder="选择可查看/导出的部门（含下级部门）"
+                  style="width: 100%; margin-top: 10px"
+                />
                 <el-select
-                  v-if="form.recordExportMode === 'employee'"
+                  v-if="form.recordExportMode === 'employee' || form.recordExportMode === 'dept'"
                   v-model="form.recordExportEmpNos"
                   multiple
                   filterable
                   allow-create
                   default-first-option
                   :reserve-keyword="false"
-                  placeholder="输入工号后回车，可填多个"
+                  :placeholder="form.recordExportMode === 'dept' ? '额外指定工号（选填，回车添加）' : '输入工号后回车，可填多个'"
                   style="width: 100%; margin-top: 10px"
                 >
                   <el-option v-for="no in form.recordExportEmpNos" :key="no" :label="no" :value="no" />
@@ -482,6 +496,7 @@ const form = reactive<any>({
   allowExport: true,
   recordExportMode: 'all',
   recordExportEmpNos: [] as string[],
+  recordExportDeptIds: [] as number[],
   requireStore: true,
   adminOnly: false,
   scopeDeptIds: [] as number[],
@@ -665,6 +680,7 @@ async function loadForm() {
     scopeDeptIds: res.scopeDeptIds || [],
     recordExportMode: res.recordExportMode || 'all',
     recordExportEmpNos: res.recordExportEmpNos || [],
+    recordExportDeptIds: res.recordExportDeptIds || [],
     startAt: res.startAt || '',
     endAt: res.endAt || ''
   })
@@ -679,6 +695,10 @@ async function save() {
   if (form.type === 'verify') form.needVerify = true
   if (form.recordExportMode === 'employee' && !form.recordExportEmpNos.length) {
     ElMessage.warning('记录导出权限选择「仅指定工号」时，请至少填写一个工号')
+    return
+  }
+  if (form.recordExportMode === 'dept' && !form.recordExportDeptIds.length && !form.recordExportEmpNos.length) {
+    ElMessage.warning('记录导出权限选择「指定部门」时，请至少选择一个部门或填写一个工号')
     return
   }
   saving.value = true

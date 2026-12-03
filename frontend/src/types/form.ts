@@ -50,10 +50,12 @@ export interface FormItem {
   maxSubmitPerUser: number
   allowSelfView: boolean
   allowExport: boolean
-  /** 员工端「表单提交记录」查看 / 导出权限：all 全部成员 / employee 仅指定工号 / off 关闭 */
-  recordExportMode: 'all' | 'employee' | 'off' | string
-  /** 指定工号（recordExportMode=employee 时生效） */
+  /** 员工端「表单提交记录」查看 / 导出权限：all 全部成员 / employee 仅指定工号 / dept 指定部门(含下级) / off 关闭 */
+  recordExportMode: 'all' | 'employee' | 'dept' | 'off' | string
+  /** 指定工号（recordExportMode=employee/dept 时生效） */
   recordExportEmpNos: string[] | null
+  /** 指定部门 ID（含下级，recordExportMode=dept 时生效） */
+  recordExportDeptIds: number[] | null
   requireStore: boolean
   adminOnly: boolean
   scopeDeptIds: number[] | null

@@ -205,7 +205,7 @@ func (s *FormService) Create(req dto.FormUpsertReq, operator *model.Employee) (*
 	if err != nil {
 		return nil, err
 	}
-	exportMode, exportNosJSON, err := s.normalizeRecordExport(req)
+	exportMode, exportNosJSON, exportDeptJSON, err := s.normalizeRecordExport(req)
 	if err != nil {
 		return nil, err
 	}
@@ -242,13 +242,14 @@ func (s *FormService) Create(req dto.FormUpsertReq, operator *model.Employee) (*
 		RequireStore:  req.Type == model.FormTypeVerify,
 		ScopeDeptIDs:  scopeJSON,
 
-		RecordExportMode:   exportMode,
-		RecordExportEmpNos: exportNosJSON,
-		StartAt:            startAt,
-		EndAt:              endAt,
-		Sort:               req.Sort,
-		CreatedBy:          operator.ID,
-		CreatorName:        operator.Name,
+		RecordExportMode:    exportMode,
+		RecordExportEmpNos:  exportNosJSON,
+		RecordExportDeptIDs: exportDeptJSON,
+		StartAt:             startAt,
+		EndAt:               endAt,
+		Sort:                req.Sort,
+		CreatedBy:           operator.ID,
+		CreatorName:         operator.Name,
 	}
 	applyFormSwitches(f, req)
 	if err := s.repos.Form.Create(f); err != nil {
@@ -275,13 +276,14 @@ func (s *FormService) Update(id uint64, req dto.FormUpsertReq, operator *model.E
 		return nil, err
 	}
 	// 未携带导出权限字段时保持原值（避免旧客户端/其它保存路径把它重置为默认）
-	if strings.TrimSpace(req.RecordExportMode) != "" || req.RecordExportEmpNos != nil {
-		exportMode, exportNosJSON, err := s.normalizeRecordExport(req)
+	if strings.TrimSpace(req.RecordExportMode) != "" || req.RecordExportEmpNos != nil || req.RecordExportDeptIDs != nil {
+		exportMode, exportNosJSON, exportDeptJSON, err := s.normalizeRecordExport(req)
 		if err != nil {
 			return nil, err
 		}
 		f.RecordExportMode = exportMode
 		f.RecordExportEmpNos = exportNosJSON
+		f.RecordExportDeptIDs = exportDeptJSON
 	}
 	startAt, err := parseTimePtr(req.StartAt)
 	if err != nil {
@@ -318,16 +320,18 @@ func (s *FormService) Update(id uint64, req dto.FormUpsertReq, operator *model.E
 }
 
 // normalizeRecordExport 归一员工端「表单提交记录」查看 / 导出权限。
-// mode=all 清空工号；mode=employee 至少需要一个工号；off 保留工号方便下次切回。
-func (s *FormService) normalizeRecordExport(req dto.FormUpsertReq) (string, model.JSONRaw, error) {
+// 返回 mode、工号数组 JSON、部门 ID 数组 JSON。
+// mode=all 清空；employee 至少一个工号；dept 至少一个工号或部门；off 保留配置方便下次切回。
+func (s *FormService) normalizeRecordExport(req dto.FormUpsertReq) (string, model.JSONRaw, model.JSONRaw, error) {
 	mode := strings.ToLower(strings.TrimSpace(req.RecordExportMode))
 	switch mode {
-	case model.RecordExportEmployee, model.RecordExportOff:
+	case model.RecordExportEmployee, model.RecordExportDept, model.RecordExportOff:
 	case model.RecordExportAll, "":
 		mode = model.RecordExportAll
 	default:
-		return "", nil, apperr.BadRequest("员工端记录导出权限取值不合法：%s", req.RecordExportMode)
+		return "", nil, nil, apperr.BadRequest("员工端记录导出权限取值不合法：%s", req.RecordExportMode)
 	}
+
 	seen := make(map[string]struct{}, len(req.RecordExportEmpNos))
 	nos := make([]string, 0, len(req.RecordExportEmpNos))
 	for _, it := range req.RecordExportEmpNos {
@@ -342,17 +346,42 @@ func (s *FormService) normalizeRecordExport(req dto.FormUpsertReq) (string, mode
 		seen[key] = struct{}{}
 		nos = append(nos, no)
 	}
-	if mode == model.RecordExportEmployee && len(nos) == 0 {
-		return "", nil, apperr.BadRequest("选择「仅指定工号」时，请至少填写一个工号")
+
+	deptSeen := make(map[uint64]struct{}, len(req.RecordExportDeptIDs))
+	deptIDs := make([]uint64, 0, len(req.RecordExportDeptIDs))
+	for _, id := range req.RecordExportDeptIDs {
+		if id == 0 {
+			continue
+		}
+		if _, dup := deptSeen[id]; dup {
+			continue
+		}
+		deptSeen[id] = struct{}{}
+		deptIDs = append(deptIDs, id)
 	}
-	if mode == model.RecordExportAll {
-		nos = nil
+
+	switch mode {
+	case model.RecordExportEmployee:
+		if len(nos) == 0 {
+			return "", nil, nil, apperr.BadRequest("选择「仅指定工号」时，请至少填写一个工号")
+		}
+	case model.RecordExportDept:
+		if len(nos) == 0 && len(deptIDs) == 0 {
+			return "", nil, nil, apperr.BadRequest("选择「指定部门」时，请至少选择一个部门或填写一个工号")
+		}
+	case model.RecordExportAll:
+		nos, deptIDs = nil, nil
 	}
-	raw, err := model.EncodeJSON(nos)
+
+	nosRaw, err := model.EncodeJSON(nos)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	return mode, raw, nil
+	deptRaw, err := model.EncodeJSON(deptIDs)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return mode, nosRaw, deptRaw, nil
 }
 
 // CheckRecordExportAccess 员工端记录查看 / 导出的完整校验：
@@ -388,9 +417,36 @@ func (s *FormService) RecordExportAllowed(f *model.Form, emp *model.Employee) bo
 		return false
 	case model.RecordExportEmployee:
 		return f.HasRecordExporter(emp.EmployeeNo)
+	case model.RecordExportDept:
+		// 指定工号 或 指定部门（含下级）命中其一即可
+		if f.HasRecordExporter(emp.EmployeeNo) {
+			return true
+		}
+		return s.inExportDepts(f.RecordExportDeptIDList(), emp)
 	default:
 		return true
 	}
+}
+
+// inExportDepts 员工是否属于指定部门或其下级部门（按 dept_path 前缀匹配）。
+func (s *FormService) inExportDepts(deptIDs []uint64, emp *model.Employee) bool {
+	if emp == nil || len(deptIDs) == 0 {
+		return false
+	}
+	chain := parsePathIDs(emp.DeptPath)
+	if emp.DeptID > 0 {
+		chain = append(chain, emp.DeptID)
+	}
+	set := make(map[uint64]struct{}, len(deptIDs))
+	for _, id := range deptIDs {
+		set[id] = struct{}{}
+	}
+	for _, id := range chain {
+		if _, ok := set[id]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func applyFormSwitches(f *model.Form, req dto.FormUpsertReq) {

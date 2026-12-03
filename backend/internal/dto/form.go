@@ -26,15 +26,16 @@ type FormUpsertReq struct {
 	MaxSubmitPerUser *int              `json:"maxSubmitPerUser"`
 	AllowSelfView    *bool             `json:"allowSelfView"`
 	AllowExport      *bool             `json:"allowExport"`
-	// 员工端「表单提交记录」查看 / 导出权限：all 全部成员 / employee 仅指定工号 / off 关闭
-	RecordExportMode   string   `json:"recordExportMode" binding:"omitempty,oneof=all employee off"`
-	RecordExportEmpNos []string `json:"recordExportEmpNos"`
-	RequireStore       *bool    `json:"requireStore"`
-	AdminOnly          *bool    `json:"adminOnly"`
-	ScopeDeptIDs       []uint64 `json:"scopeDeptIds"`
-	StartAt            string   `json:"startAt"`
-	EndAt              string   `json:"endAt"`
-	Sort               int      `json:"sort"`
+	// 员工端「表单提交记录」查看 / 导出权限：all 全部成员 / employee 仅指定工号 / dept 指定部门(含下级)+指定工号 / off 关闭
+	RecordExportMode    string   `json:"recordExportMode" binding:"omitempty,oneof=all employee dept off"`
+	RecordExportEmpNos  []string `json:"recordExportEmpNos"`
+	RecordExportDeptIDs []uint64 `json:"recordExportDeptIds"`
+	RequireStore        *bool    `json:"requireStore"`
+	AdminOnly           *bool    `json:"adminOnly"`
+	ScopeDeptIDs        []uint64 `json:"scopeDeptIds"`
+	StartAt             string   `json:"startAt"`
+	EndAt               string   `json:"endAt"`
+	Sort                int      `json:"sort"`
 }
 
 type FormStatusReq struct {

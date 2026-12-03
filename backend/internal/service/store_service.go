@@ -96,6 +96,7 @@ func (s *StoreService) Update(id uint64, req dto.StoreUpsertReq) (*model.Store, 
 	if exist, err := s.repos.Store.FindByEnterpriseCode(ent, code); err == nil && exist.ID != id {
 		return nil, apperr.Conflict("门店编码 %s 已被其他门店占用", code)
 	}
+	oldCode := st.Code
 	st.Code = code
 	st.EnterpriseCode = ent
 	st.AreaCode = req.AreaCode
@@ -116,6 +117,12 @@ func (s *StoreService) Update(id uint64, req dto.StoreUpsertReq) (*model.Store, 
 	s.resolveDept(st)
 	if err := s.repos.Store.Save(st); err != nil {
 		return nil, err
+	}
+	// 门店编码变更时，同步员工的门店编码/名称快照，避免导入核查/导出出现「门店编码不存在」的断链
+	if oldCode != "" && oldCode != st.Code {
+		_ = s.repos.Employee.DB().Model(&model.Employee{}).
+			Where("store_id = ?", st.ID).
+			Updates(map[string]interface{}{"store_code": st.Code, "store_name": st.Name}).Error
 	}
 	return st, nil
 }

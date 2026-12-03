@@ -15,6 +15,7 @@ const (
 const (
 	RecordExportAll      = "all"      // 全部成员可查看并导出该表单记录
 	RecordExportEmployee = "employee" // 仅指定工号可查看并导出该表单记录
+	RecordExportDept     = "dept"     // 仅指定部门（含下级）+ 指定工号可查看并导出该表单记录
 	RecordExportOff      = "off"      // 员工端不可查看 / 导出，仅后台可导出
 )
 
@@ -98,19 +99,20 @@ type Form struct {
 	MaxSubmitPerUser int    `gorm:"not null;default:0" json:"maxSubmitPerUser"`
 	AllowSelfView    bool   `gorm:"not null;default:true" json:"allowSelfView"`
 	AllowExport      bool   `gorm:"not null;default:true" json:"allowExport"`
-	// 员工端「表单提交记录」：默认全部成员可查看 / 导出；可切换为仅指定工号或关闭
-	RecordExportMode   string     `gorm:"size:16;not null;default:'all'" json:"recordExportMode"`
-	RecordExportEmpNos JSONRaw    `gorm:"type:mediumtext" json:"recordExportEmpNos"` // 指定工号数组（mode=employee 时生效）
-	RequireStore       bool       `gorm:"not null;default:false" json:"requireStore"`
-	AdminOnly          bool       `gorm:"not null;default:false" json:"adminOnly"` // 仅管理员可提交（如内部登记）
-	ScopeDeptIDs       JSONRaw    `gorm:"type:mediumtext" json:"scopeDeptIds"`     // 可见部门ID数组，空=全员
-	StartAt            *time.Time `json:"startAt"`
-	EndAt              *time.Time `json:"endAt"`
-	Sort               int        `gorm:"default:0;index" json:"sort"`
-	CreatedBy          uint64     `gorm:"default:0" json:"createdBy"`
-	CreatorName        string     `gorm:"size:64" json:"creatorName"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
+	// 员工端「表单提交记录」：默认全部成员可查看 / 导出；可切换为仅指定工号/部门或关闭
+	RecordExportMode    string     `gorm:"size:16;not null;default:'all'" json:"recordExportMode"`
+	RecordExportEmpNos  JSONRaw    `gorm:"type:mediumtext" json:"recordExportEmpNos"`  // 指定工号数组（mode=employee/dept 时生效）
+	RecordExportDeptIDs JSONRaw    `gorm:"type:mediumtext" json:"recordExportDeptIds"` // 指定部门 ID 数组（含下级，mode=dept 时生效）
+	RequireStore        bool       `gorm:"not null;default:false" json:"requireStore"`
+	AdminOnly           bool       `gorm:"not null;default:false" json:"adminOnly"` // 仅管理员可提交（如内部登记）
+	ScopeDeptIDs        JSONRaw    `gorm:"type:mediumtext" json:"scopeDeptIds"`     // 可见部门ID数组，空=全员
+	StartAt             *time.Time `json:"startAt"`
+	EndAt               *time.Time `json:"endAt"`
+	Sort                int        `gorm:"default:0;index" json:"sort"`
+	CreatedBy           uint64     `gorm:"default:0" json:"createdBy"`
+	CreatorName         string     `gorm:"size:64" json:"creatorName"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	UpdatedAt           time.Time  `json:"updatedAt"`
 
 	// ---- 运行时计算字段，不入库 ----
 	SubmissionCount int64 `gorm:"-" json:"submissionCount"` // 总提交数
@@ -140,6 +142,18 @@ func (f *Form) RecordExportEmployeeNos() []string {
 	}
 	var out []string
 	if err := jsonUnmarshal(f.RecordExportEmpNos, &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+// RecordExportDeptIDList 解析指定部门 ID 列表。
+func (f *Form) RecordExportDeptIDList() []uint64 {
+	if len(f.RecordExportDeptIDs) == 0 {
+		return nil
+	}
+	var out []uint64
+	if err := jsonUnmarshal(f.RecordExportDeptIDs, &out); err != nil {
 		return nil
 	}
 	return out
