@@ -11,6 +11,7 @@ type EmployeeRepo struct{ db *gorm.DB }
 
 type EmployeeFilter struct {
 	Keyword      string
+	IDs          []uint64
 	DeptID       uint64
 	DeptPath     string
 	StoreID      uint64
@@ -76,6 +77,9 @@ func (r *EmployeeRepo) Updates(id uint64, m map[string]interface{}) error {
 
 func (r *EmployeeRepo) List(f EmployeeFilter) ([]model.Employee, int64, error) {
 	q := r.db.Model(&model.Employee{})
+	if len(f.IDs) > 0 {
+		q = q.Where("id IN ?", f.IDs)
+	}
 	if f.Keyword != "" {
 		kw := "%" + strings.TrimSpace(f.Keyword) + "%"
 		q = q.Where("name LIKE ? OR username LIKE ? OR mobile LIKE ? OR employee_no LIKE ?", kw, kw, kw, kw)

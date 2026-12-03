@@ -327,8 +327,18 @@ func (s *OrgService) ScopeDeptPath(emp *model.Employee) string {
 
 func (s *OrgService) EmployeeList(q dto.EmployeeQuery) ([]model.Employee, int64, error) {
 	q.Normalize()
+	var ids []uint64
+	for _, p := range strings.Split(q.IDs, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if v, err := strconv.ParseUint(p, 10, 64); err == nil && v > 0 {
+			ids = append(ids, v)
+		}
+	}
 	f := repository.EmployeeFilter{
-		Keyword: q.Keyword, DeptID: q.DeptID, DeptPath: q.DeptPath,
+		Keyword: q.Keyword, IDs: ids, DeptID: q.DeptID, DeptPath: q.DeptPath,
 		Role: q.Role, Status: q.Status, Page: q.Page, PageSize: q.PageSize,
 	}
 	return s.repos.Employee.List(f)

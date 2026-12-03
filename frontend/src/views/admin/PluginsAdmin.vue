@@ -109,10 +109,14 @@
             v-model="form.scopeEmployeeIds"
             multiple
             filterable
+            remote
+            :remote-method="searchEmployees"
+            :loading="empLoading"
             collapse-tags
             collapse-tags-tooltip
-            placeholder="按姓名 / 工号选择成员"
+            placeholder="输入姓名 / 工号搜索成员"
             style="width: 100%"
+            @visible-change="(v: boolean) => v && !employees.length && searchEmployees('')"
           >
             <el-option
               v-for="e in employees"
@@ -120,6 +124,7 @@
               :value="e.id"
               :label="`${e.name}（${e.employeeNo || e.username}）`"
             />
+            <div v-if="!empLoading && !employees.length" class="emp-empty">未搜索到成员</div>
           </el-select>
         </el-form-item>
         <div class="scope-tip">仅勾选的部门 / 人员能使用这个模块；管理员与超级管理员始终可用。</div>
@@ -175,6 +180,7 @@ const list = ref<PluginModule[]>([])
 const wbApps = ref<any[]>([])
 const deptTree = ref<any[]>([])
 const employees = ref<any[]>([])
+const empLoading = ref(false)
 const editVisible = ref(false)
 const form = ref<any>({})
 
@@ -252,23 +258,36 @@ async function load() {
 }
 
 async function loadScopeOptions() {
-  if (deptTree.value.length && employees.value.length) return
-  try {
-    const res = await adminApi.orgTree()
-    deptTree.value = res.list || []
-  } catch {
-    /* ignore */
+  if (!deptTree.value.length) {
+    try {
+      const res = await adminApi.orgTree()
+      deptTree.value = res.list || []
+    } catch {
+      /* ignore */
+    }
   }
+  await searchEmployees('')
+}
+
+/** 远程搜索成员（按姓名 / 工号 / 手机号）；已选项通过 ids 回显，避免找不到名字 */
+async function searchEmployees(keyword: string) {
+  empLoading.value = true
   try {
-    const res = await adminApi.employeeList({ page: 1, pageSize: 200 })
+    const res = await adminApi.employeeList({
+      page: 1,
+      pageSize: 30,
+      keyword: (keyword || '').trim(),
+      ids: (form.value.scopeEmployeeIds || []).join(',') || undefined
+    })
     employees.value = res.list || []
   } catch {
-    /* ignore */
+    employees.value = []
+  } finally {
+    empLoading.value = false
   }
 }
 
 function openEdit(m: PluginModule) {
-  loadScopeOptions()
   form.value = {
     id: m.id,
     key: m.key,
@@ -284,6 +303,8 @@ function openEdit(m: PluginModule) {
     menus: (m.menus || []).map((x) => ({ ...x }))
   }
   editVisible.value = true
+  // 赋值后再加载：按已选 ids 回显人员姓名
+  loadScopeOptions()
 }
 
 function payload(m: any) {
@@ -354,6 +375,13 @@ onMounted(load)
 </script>
 
 <style scoped>
+.emp-empty {
+  padding: 12px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-light);
+}
+
 .plugin-page {
   display: flex;
   flex-direction: column;

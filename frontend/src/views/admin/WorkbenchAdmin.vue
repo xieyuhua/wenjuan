@@ -206,10 +206,14 @@
             v-model="appForm.scopeEmployeeIds"
             multiple
             filterable
+            remote
+            :remote-method="searchEmployees"
+            :loading="empLoading"
             collapse-tags
             collapse-tags-tooltip
-            placeholder="选择可见成员"
+            placeholder="输入姓名 / 工号搜索成员"
             style="width: 100%"
+            @visible-change="(v: boolean) => v && !employees.length && searchEmployees('')"
           >
             <el-option
               v-for="e in employees"
@@ -217,6 +221,7 @@
               :label="`${e.name}（${e.employeeNo || e.username}）`"
               :value="e.id"
             />
+            <div v-if="!empLoading && !employees.length" class="emp-empty">未搜索到成员</div>
           </el-select>
         </el-form-item>
         <el-form-item v-if="appForm.scopeType !== 'all'" label=" ">
@@ -369,6 +374,7 @@ const appDialog = ref(false)
 const authFields = ref<string[]>([])
 const deptTree = ref<any[]>([])
 const employees = ref<any[]>([])
+const empLoading = ref(false)
 const appForm = reactive({
   id: 0,
   categoryId: 0,
@@ -412,18 +418,33 @@ async function loadScopeOptions() {
       /* 忽略：不影响其他字段编辑 */
     }
   }
-  if (!employees.value.length) {
-    try {
-      const res = await adminApi.employeeList({ page: 1, pageSize: 200 })
-      employees.value = res.list || []
-    } catch {
-      /* 忽略 */
-    }
+  // 编辑已有入口时，按其已选 ids 回显人员姓名
+  if (appForm.scopeEmployeeIds.length) {
+    await searchEmployees('')
+  } else if (!employees.value.length) {
+    await searchEmployees('')
+  }
+}
+
+/** 远程搜索成员（按姓名 / 工号 / 手机号）；已选项通过 ids 回显，避免找不到名字 */
+async function searchEmployees(keyword: string) {
+  empLoading.value = true
+  try {
+    const res = await adminApi.employeeList({
+      page: 1,
+      pageSize: 30,
+      keyword: (keyword || '').trim(),
+      ids: appForm.scopeEmployeeIds.join(',') || undefined
+    })
+    employees.value = res.list || []
+  } catch {
+    employees.value = []
+  } finally {
+    empLoading.value = false
   }
 }
 
 function openAppDialog(a?: WorkbenchApp) {
-  loadScopeOptions()
   appForm.id = a?.id || 0
   appForm.categoryId = a?.categoryId || filterCat.value || data.categories[0]?.id || 0
   appForm.name = a?.name || ''
@@ -440,6 +461,8 @@ function openAppDialog(a?: WorkbenchApp) {
   appForm.remark = a?.remark || ''
   authFields.value = (a?.authFields || 'userid,name,mobile,ts,sign').split(',').filter(Boolean)
   appDialog.value = true
+  // 赋值后再加载选项：编辑时按已选 ids 回显人员姓名
+  loadScopeOptions()
 }
 
 async function onIconPick(file: any) {
@@ -631,6 +654,13 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.emp-empty {
+  padding: 12px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-light);
+}
+
 .wb-admin {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);

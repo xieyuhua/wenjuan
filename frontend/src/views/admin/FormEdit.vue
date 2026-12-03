@@ -83,85 +83,99 @@
 
         <el-card shadow="never" class="block">
           <template #header><b>功能开关</b></template>
-          <el-form label-position="top">
-            <el-row :gutter="14">
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">启用表单</div>
-                  <div class="s-desc">关闭后员工端不再显示</div>
-                </div>
-                <el-switch :model-value="form.status === 1" @change="(v: boolean) => (form.status = v ? 1 : 0)" />
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">需要核销</div>
-                  <div class="s-desc">提交后需核销才生效</div>
-                </div>
-                <el-switch v-model="form.needVerify" :disabled="form.type === 'verify'" />
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <el-form-item label="核销权限">
-                <el-select v-model="form.verifyMode" style="width: 100%" placeholder="跟随系统设置">
-                  <el-option label="跟随系统设置" value="" />
-                  <el-option label="仅后台可核销" value="admin" />
-                  <el-option label="本人可核销" value="self" />
-                  <el-option label="本人 / 同部门同事可核销" value="peer" />
-                  <el-option label="本部门及下级可核销" value="dept" />
-                  <el-option label="该表单全部可核销" value="all" />
-                </el-select>
-                <div class="s-desc" style="margin-top: 6px">
-                  与系统设置同时生效，只能更严格
-                </div>
-              </el-form-item>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">允许重复提交</div>
-                  <div class="s-desc">关闭则每人仅限 1 次</div>
-                </div>
-                <el-switch v-model="form.allowMultiple" />
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">员工可查看本人记录</div>
-                  <div class="s-desc">我的记录中可见</div>
-                </div>
-                <el-switch v-model="form.allowSelfView" />
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">允许后台导出</div>
-                  <div class="s-desc">管理员在后台导出该表单数据</div>
-                </div>
-                <el-switch v-model="form.allowExport" />
-              </div>
-            </el-col>
-            <el-col :md="16" :xs="24">
-              <div class="switch-item">
-                <div class="export-mode">
-                  <div>
-                    <div class="s-label">员工端记录导出权限</div>
-                    <div class="s-desc">员工可在「我的记录」查看并导出该表单全部提交记录（一个表单一个 Sheet）</div>
+          <el-form label-position="top" class="switch-form">
+            <!-- 基础开关：统一的自适应卡片网格 -->
+            <div class="sw-section">
+              <div class="sw-section-title">基础开关</div>
+              <div class="sw-grid">
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">启用表单</div>
+                    <div class="s-desc">关闭后员工端不再显示</div>
                   </div>
-                  <el-radio-group v-model="form.recordExportMode" size="small">
-                    <el-radio-button value="all">全部成员</el-radio-button>
-                    <el-radio-button value="employee">仅指定工号</el-radio-button>
-                    <el-radio-button value="dept">指定部门</el-radio-button>
-                    <el-radio-button value="off">关闭</el-radio-button>
-                  </el-radio-group>
+                  <el-switch :model-value="form.status === 1" @change="(v: boolean) => (form.status = v ? 1 : 0)" />
                 </div>
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">需要核销</div>
+                    <div class="s-desc">提交后需核销才生效</div>
+                  </div>
+                  <el-switch v-model="form.needVerify" :disabled="form.type === 'verify'" />
+                </div>
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">允许重复提交</div>
+                    <div class="s-desc">关闭则每人仅限 1 次</div>
+                  </div>
+                  <el-switch v-model="form.allowMultiple" />
+                </div>
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">员工可查看本人记录</div>
+                    <div class="s-desc">我的记录中可见</div>
+                  </div>
+                  <el-switch v-model="form.allowSelfView" />
+                </div>
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">允许后台导出</div>
+                    <div class="s-desc">管理员在后台导出该表单数据</div>
+                  </div>
+                  <el-switch v-model="form.allowExport" />
+                </div>
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">必须选择门店</div>
+                    <div class="s-desc">未选门店无法提交</div>
+                  </div>
+                  <el-switch v-model="form.requireStore" />
+                </div>
+                <div class="switch-item">
+                  <div class="s-info">
+                    <div class="s-label">仅管理员可提交</div>
+                    <div class="s-desc">适用于内部登记场景</div>
+                  </div>
+                  <el-switch v-model="form.adminOnly" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 提交与核销 -->
+            <div class="sw-section">
+              <div class="sw-section-title">提交与核销</div>
+              <el-row :gutter="14">
+                <el-col :md="8" :xs="24">
+                  <el-form-item label="核销权限">
+                    <el-select v-model="form.verifyMode" style="width: 100%" placeholder="跟随系统设置">
+                      <el-option label="跟随系统设置" value="" />
+                      <el-option label="仅后台可核销" value="admin" />
+                      <el-option label="本人可核销" value="self" />
+                      <el-option label="本人 / 同部门同事可核销" value="peer" />
+                      <el-option label="本部门及下级可核销" value="dept" />
+                      <el-option label="该表单全部可核销" value="all" />
+                    </el-select>
+                    <div class="s-desc" style="margin-top: 6px">与系统设置同时生效，只能更严格</div>
+                  </el-form-item>
+                </el-col>
+                <el-col :md="8" :xs="24">
+                  <el-form-item label="每人最多提交次数（0=不限）">
+                    <el-input-number v-model="form.maxSubmitPerUser" :min="0" :max="999" style="width: 100%" />
+                  </el-form-item>
+                </el-col>
+                <el-col :md="8" :xs="24">
+                  <el-form-item label="排序（越小越靠前）">
+                    <el-input-number v-model="form.sort" :min="0" :max="999" style="width: 100%" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+            </div>
+
+            <!-- 可见范围 -->
+            <div class="sw-section">
+              <div class="sw-section-title">可见范围</div>
+              <el-form-item label="可见部门（空=全员可见）">
                 <el-tree-select
-                  v-if="form.recordExportMode === 'dept'"
-                  v-model="form.recordExportDeptIds"
+                  v-model="form.scopeDeptIds"
                   :data="deptTree"
                   multiple
                   show-checkbox
@@ -169,90 +183,86 @@
                   :render-after-expand="false"
                   :props="{ label: 'name', children: 'children' }"
                   node-key="id"
-                  placeholder="选择可查看/导出的部门（含下级部门）"
-                  style="width: 100%; margin-top: 10px"
-                />
-                <el-select
-                  v-if="form.recordExportMode === 'employee' || form.recordExportMode === 'dept'"
-                  v-model="form.recordExportEmpNos"
-                  multiple
-                  filterable
-                  allow-create
-                  default-first-option
-                  :reserve-keyword="false"
-                  :placeholder="form.recordExportMode === 'dept' ? '额外指定工号（选填，回车添加）' : '输入工号后回车，可填多个'"
-                  style="width: 100%; margin-top: 10px"
-                >
-                  <el-option v-for="no in form.recordExportEmpNos" :key="no" :label="no" :value="no" />
-                </el-select>
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">必须选择门店</div>
-                  <div class="s-desc">未选门店无法提交</div>
-                </div>
-                <el-switch v-model="form.requireStore" />
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <div class="switch-item">
-                <div>
-                  <div class="s-label">仅管理员可提交</div>
-                  <div class="s-desc">适用于内部登记场景</div>
-                </div>
-                <el-switch v-model="form.adminOnly" />
-              </div>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <el-form-item label="每人最多提交次数（0=不限）">
-                <el-input-number v-model="form.maxSubmitPerUser" :min="0" :max="999" style="width: 100%" />
-              </el-form-item>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <el-form-item label="排序（越小越靠前）">
-                <el-input-number v-model="form.sort" :min="0" :max="999" style="width: 100%" />
-              </el-form-item>
-            </el-col>
-            <el-col :md="8" :xs="24">
-              <el-form-item label="可见范围（部门，空=全员）">
-                <el-tree-select
-                  v-model="form.scopeDeptIds"
-                  :data="deptTree"
-                  multiple
-                  show-checkbox
-                  check-strictly
-                  :props="{ label: 'name', children: 'children' }"
-                  node-key="id"
                   placeholder="全部部门可见"
                   style="width: 100%"
                 />
               </el-form-item>
-            </el-col>
-            <el-col :md="12" :xs="24">
-              <el-form-item label="开始时间（选填）">
-                <el-date-picker
-                  v-model="form.startAt"
-                  type="datetime"
-                  value-format="YYYY-MM-DD HH:mm:ss"
-                  placeholder="不填表示立即开放"
-                  style="width: 100%"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :md="12" :xs="24">
-              <el-form-item label="截止时间（选填）">
-                <el-date-picker
-                  v-model="form.endAt"
-                  type="datetime"
-                  value-format="YYYY-MM-DD HH:mm:ss"
-                  placeholder="不填表示长期有效"
-                  style="width: 100%"
-                />
-              </el-form-item>
-            </el-col>
-            </el-row>
+            </div>
+
+            <!-- 有效时间 -->
+            <div class="sw-section">
+              <div class="sw-section-title">有效时间</div>
+              <el-row :gutter="14">
+                <el-col :md="12" :xs="24">
+                  <el-form-item label="开始时间（选填）">
+                    <el-date-picker
+                      v-model="form.startAt"
+                      type="datetime"
+                      value-format="YYYY-MM-DD HH:mm:ss"
+                      placeholder="不填表示立即开放"
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                </el-col>
+                <el-col :md="12" :xs="24">
+                  <el-form-item label="截止时间（选填）">
+                    <el-date-picker
+                      v-model="form.endAt"
+                      type="datetime"
+                      value-format="YYYY-MM-DD HH:mm:ss"
+                      placeholder="不填表示长期有效"
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+            </div>
+
+            <!-- 员工端记录导出权限 -->
+            <div class="sw-section last">
+              <div class="sw-section-title">员工端记录导出权限</div>
+              <div class="export-block">
+                <div class="export-head">
+                  <div class="s-info">
+                    <div class="s-label">谁可以在「我的记录」查看并导出该表单全部提交记录</div>
+                    <div class="s-desc">导出时一个表单一个 Sheet；管理员与超管不受限制</div>
+                  </div>
+                  <el-radio-group v-model="form.recordExportMode" class="export-mode-group">
+                    <el-radio-button value="all">全部成员</el-radio-button>
+                    <el-radio-button value="employee">仅指定工号</el-radio-button>
+                    <el-radio-button value="dept">指定部门</el-radio-button>
+                    <el-radio-button value="off">关闭</el-radio-button>
+                  </el-radio-group>
+                </div>
+                <div v-if="form.recordExportMode === 'dept' || form.recordExportMode === 'employee'" class="export-config">
+                  <el-tree-select
+                    v-if="form.recordExportMode === 'dept'"
+                    v-model="form.recordExportDeptIds"
+                    :data="deptTree"
+                    multiple
+                    show-checkbox
+                    check-strictly
+                    :render-after-expand="false"
+                    :props="{ label: 'name', children: 'children' }"
+                    node-key="id"
+                    placeholder="选择可查看/导出的部门（含下级部门）"
+                    style="width: 100%"
+                  />
+                  <el-select
+                    v-model="form.recordExportEmpNos"
+                    multiple
+                    filterable
+                    allow-create
+                    default-first-option
+                    :reserve-keyword="false"
+                    :placeholder="form.recordExportMode === 'dept' ? '额外指定工号（选填，回车添加）' : '输入工号后回车，可填多个'"
+                    style="width: 100%"
+                  >
+                    <el-option v-for="no in form.recordExportEmpNos" :key="no" :label="no" :value="no" />
+                  </el-select>
+                </div>
+              </div>
+            </div>
           </el-form>
         </el-card>
 
@@ -787,6 +797,47 @@ onMounted(async () => {
   object-fit: cover;
 }
 
+/* 功能开关：分组布局 */
+.switch-form .sw-section {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.switch-form .sw-section.last {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+
+.sw-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+  letter-spacing: 0.4px;
+  margin-bottom: 10px;
+  position: relative;
+  padding-left: 10px;
+}
+
+.sw-section-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--theme-color);
+}
+
+/* 基础开关：自适应网格，卡片等高 */
+.sw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
 .switch-item {
   display: flex;
   align-items: center;
@@ -795,27 +846,82 @@ onMounted(async () => {
   padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: 9px;
-  margin-bottom: 10px;
   width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.switch-item:hover {
+  border-color: #c7d5ee;
+  background: #fafcff;
+}
+
+.s-info {
+  min-width: 0;
 }
 
 .s-label {
   font-size: 13px;
   font-weight: 500;
+  line-height: 1.4;
 }
 
 .s-desc {
   font-size: 11px;
   color: var(--text-light);
   margin-top: 2px;
+  line-height: 1.5;
 }
 
-.export-mode {
+/* 员工端记录导出权限 */
+.export-block {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fafcff;
+}
+
+.export-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.export-mode-group {
+  flex: 0 0 auto;
+}
+
+.export-config {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+}
+
+@media (max-width: 768px) {
+  .export-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .export-mode-group {
+    display: flex;
+    width: 100%;
+  }
+
+  .export-mode-group :deep(.el-radio-button) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .export-mode-group :deep(.el-radio-button__inner) {
+    width: 100%;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
 }
 
 .mt0 {

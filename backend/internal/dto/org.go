@@ -36,6 +36,7 @@ type EmployeeUpsertReq struct {
 
 type EmployeeQuery struct {
 	Keyword      string `form:"keyword"`
+	IDs          string `form:"ids"` // 逗号分隔的员工 ID，用于按 ID 回显已选人员
 	DeptID       uint64 `form:"deptId"`
 	DeptPath     string `form:"deptPath"`
 	StoreID      uint64 `form:"storeId"`
