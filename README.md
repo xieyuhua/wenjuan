@@ -102,7 +102,7 @@ wenjuan/
 │   │   ├── middleware/         JWT 鉴权、角色校验、CORS、审计日志
 │   │   ├── router/             路由注册，按业务拆 routes_{public,auth,admin,admin_*}.go；静态托管在 static.go
 │   │   └── pkg/                通用能力：apperr/response/jwtutil/pagination/formfield
-│   └── scripts/                package_all.ps1 多平台打包 / smoke_api|verify|import|sync.ps1 冒烟 / gen_import_sample.py
+│   └── scripts/                package_all.ps1|.sh 多平台打包 / smoke_api|verify|import|sync.ps1 冒烟 / gen_import_sample.py
 ├── frontend/                   Vue 3 H5 + 管理后台
 │   ├── src/api/                axios 封装（http.ts）与接口定义，按业务拆（auth/form/workbench/plugin + admin/*），index.ts 汇总
 │   ├── src/types/              类型定义按业务拆（auth/form/store/org/setting/workbench/plugin/booking/common）
