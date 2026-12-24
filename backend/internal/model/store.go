@@ -21,7 +21,7 @@ type Store struct {
 	Phone          string    `gorm:"size:32" json:"phone"`
 	DeptID         uint64    `gorm:"index;default:0" json:"deptId"`
 	DeptName       string    `gorm:"size:100" json:"deptName"`
-	Status         int8      `gorm:"not null;default:1;index" json:"status"`
+	Status         int8      `gorm:"not null;index" json:"status"`
 	Sort           int       `gorm:"default:0" json:"sort"`
 	Remark         string    `gorm:"size:255" json:"remark"`
 	CreatedAt      time.Time `json:"createdAt"`

@@ -9,6 +9,7 @@ import (
 
 	"formcenter/internal/dto"
 	"formcenter/internal/model"
+	"formcenter/internal/pkg/apperr"
 	"formcenter/internal/repository"
 )
 
@@ -239,7 +240,7 @@ func (s *SettingService) Update(group string, items []dto.SettingItem, operatorI
 	for _, it := range items {
 		key := strings.TrimSpace(it.Key)
 		if key == "" {
-			return fmt.Errorf("设置项 key 不能为空")
+			return apperr.BadRequest("设置项 key 不能为空")
 		}
 		vt := "string"
 		switch strings.ToLower(strings.TrimSpace(it.Value)) {

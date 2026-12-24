@@ -85,7 +85,7 @@ type Department struct {
 	LeaderID       uint64        `gorm:"default:0" json:"leaderId"`
 	LeaderName     string        `gorm:"size:64" json:"leaderName"`
 	Sort           int           `gorm:"default:0" json:"sort"`
-	Status         int8          `gorm:"not null;default:1;index" json:"status"`
+	Status         int8          `gorm:"not null;index" json:"status"`
 	WeComDeptID    int64         `gorm:"index;default:0" json:"wecomDeptId"`
 	Remark         string        `gorm:"size:255" json:"remark"`
 	CreatedAt      time.Time     `json:"createdAt"`
@@ -117,7 +117,7 @@ type Employee struct {
 	PositionCode   string     `gorm:"size:32;index" json:"positionCode"`
 	PositionName   string     `gorm:"size:64" json:"positionName"`
 	Role           string     `gorm:"size:32;not null;default:user;index" json:"role"`
-	Status         int8       `gorm:"not null;default:1;index" json:"status"`
+	Status         int8       `gorm:"not null;index" json:"status"`
 	LastLoginAt    *time.Time `json:"lastLoginAt"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`

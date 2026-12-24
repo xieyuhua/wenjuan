@@ -30,7 +30,7 @@ type BookingShift struct {
 	EndTime   string    `gorm:"size:5" json:"endTime"`          // 10:00
 	Capacity  int       `gorm:"default:0" json:"capacity"`      // 0 = 不限人数
 	Booked    int       `gorm:"default:0" json:"booked"`        // 已占用名额
-	Status    int8      `gorm:"not null;default:1;index" json:"status"`
+	Status    int8      `gorm:"not null;index" json:"status"`
 	Remark    string    `gorm:"size:255" json:"remark"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`

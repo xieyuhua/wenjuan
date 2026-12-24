@@ -92,13 +92,13 @@ type Form struct {
 	Fields     JSONRaw `gorm:"type:mediumtext" json:"fields"`
 
 	// ---- 开关与规则 ----
-	Status           int8   `gorm:"not null;default:1;index" json:"status"` // 1 启用 0 停用
+	Status           int8   `gorm:"not null;index" json:"status"` // 1 启用 0 停用
 	NeedVerify       bool   `gorm:"not null;default:false" json:"needVerify"`
 	VerifyMode       string `gorm:"size:16;not null;default:''" json:"verifyMode"` // 空=跟随全局；admin|self|peer|dept|all
-	AllowMultiple    bool   `gorm:"not null;default:true" json:"allowMultiple"`
+	AllowMultiple    bool   `gorm:"not null" json:"allowMultiple"`
 	MaxSubmitPerUser int    `gorm:"not null;default:0" json:"maxSubmitPerUser"`
-	AllowSelfView    bool   `gorm:"not null;default:true" json:"allowSelfView"`
-	AllowExport      bool   `gorm:"not null;default:true" json:"allowExport"`
+	AllowSelfView    bool   `gorm:"not null" json:"allowSelfView"`
+	AllowExport      bool   `gorm:"not null" json:"allowExport"`
 	// 员工端「表单提交记录」：默认全部成员可查看 / 导出；可切换为仅指定工号/部门或关闭
 	RecordExportMode    string     `gorm:"size:16;not null;default:'all'" json:"recordExportMode"`
 	RecordExportEmpNos  JSONRaw    `gorm:"type:mediumtext" json:"recordExportEmpNos"`  // 指定工号数组（mode=employee/dept 时生效）

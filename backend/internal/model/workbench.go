@@ -24,7 +24,7 @@ type WorkbenchCategory struct {
 	Name      string    `gorm:"size:64;not null" json:"name"`
 	Icon      string    `gorm:"size:255" json:"icon"` // 图片地址或 emoji
 	Sort      int       `gorm:"default:0" json:"sort"`
-	Status    int8      `gorm:"not null;default:1;index" json:"status"`
+	Status    int8      `gorm:"not null;index" json:"status"`
 	Remark    string    `gorm:"size:255" json:"remark"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -46,7 +46,7 @@ type WorkbenchApp struct {
 	ScopeDeptIDs string    `gorm:"size:512" json:"scopeDeptIds"`           // 可见部门 ID（逗号分隔，含下级）
 	ScopeEmpIDs  string    `gorm:"size:512" json:"scopeEmployeeIds"`       // 可见人员 ID（逗号分隔）
 	Sort         int       `gorm:"default:0" json:"sort"`
-	Status       int8      `gorm:"not null;default:1;index" json:"status"`
+	Status       int8      `gorm:"not null;index" json:"status"`
 	ClickCount   int64     `gorm:"default:0" json:"clickCount"`
 	Remark       string    `gorm:"size:255" json:"remark"`
 	CreatedAt    time.Time `json:"createdAt"`

@@ -9,6 +9,8 @@ $base = if ($env:API_BASE) { $env:API_BASE } else { 'http://127.0.0.1:8070' }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+# curl.exe 的输出按控制台代码页解码，非 UTF-8 代码页（如 936）下中文 JSON 会乱码导致 ConvertFrom-Json 失败
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $tmp = Join-Path $env:TEMP 'fc_import'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null

@@ -53,11 +53,19 @@ func (s *ExportService) Export(emp *model.Employee, q dto.SubmissionQuery) (*Exp
 		FormID: q.FormID, FormType: q.FormType, StoreID: q.StoreID,
 		Status: q.Status, VerifyStatus: q.VerifyStatus, Keyword: q.Keyword,
 	}
+	// 与列表过滤保持一致：「待核销」里不该出现已作废记录（作废后 verify_status 仍是 pending）
+	if q.Status == "" && strings.EqualFold(q.VerifyStatus, model.VerifyStatusPending) {
+		filter.ExcludeCanceled = true
+	}
 	if q.Mine {
 		if !s.setting.Bool(SwitchSelfView, true) {
 			return nil, apperr.Forbidden("导出功能已关闭")
 		}
 		filter.EmployeeID = emp.ID
+		// 与「我的提交记录」列表一致：表单关闭「员工可查看本人记录」时，导出也不应包含该表单记录
+		if ids, err := s.selfViewFormIDs(); err == nil && ids != nil {
+			filter.FormIDs = ids
+		}
 	} else {
 		if !emp.IsAdminLike() {
 			return nil, apperr.Forbidden("无权导出全部记录")
@@ -160,6 +168,25 @@ func (s *ExportService) ExportableForms(emp *model.Employee) ([]dto.ExportableFo
 		})
 	}
 	return out, nil
+}
+
+// selfViewFormIDs 与「我的提交记录」一致：返回允许员工查看本人记录的表单 ID；
+// 全部表单都允许时返回 nil（表示不做 FormID 限制）。
+func (s *ExportService) selfViewFormIDs() ([]uint64, error) {
+	forms, err := s.repos.Form.ListAll()
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint64, 0, len(forms))
+	for i := range forms {
+		if forms[i].AllowSelfView {
+			ids = append(ids, forms[i].ID)
+		}
+	}
+	if len(ids) == len(forms) {
+		return nil, nil
+	}
+	return ids, nil
 }
 
 // ExportFormRecords 员工端导出：指定表单导出该表单记录；不指定则导出全部可导出表单（每个表单一个 Sheet）。

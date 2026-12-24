@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"formcenter/internal/model"
 )
@@ -61,12 +62,12 @@ func IsOptionType(t string) bool {
 }
 
 var (
-	phoneRe  = regexp.MustCompile(`^1[3-9]\d{9}$`)
-	emailRe  = regexp.MustCompile(`^[\w.+-]+@[\w-]+\.[\w.-]+$`)
-	idCardRe = regexp.MustCompile(`^\d{17}[\dXx]$|^\d{15}$`)
-	dateRe   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	phoneRe    = regexp.MustCompile(`^1[3-9]\d{9}$`)
+	emailRe    = regexp.MustCompile(`^[\w.+-]+@[\w-]+\.[\w.-]+$`)
+	idCardRe   = regexp.MustCompile(`^\d{17}[\dXx]$|^\d{15}$`)
+	dateRe     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	datetimeRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$`)
-	timeRe   = regexp.MustCompile(`^\d{2}:\d{2}(:\d{2})?$`)
+	timeRe     = regexp.MustCompile(`^\d{2}:\d{2}(:\d{2})?$`)
 )
 
 // Validate 校验并规范化提交数据。
@@ -129,21 +130,21 @@ func normalizeOne(f model.FormField, val interface{}) (interface{}, error) {
 
 	case TypeDate:
 		s := strings.TrimSpace(toString(val))
-		if !dateRe.MatchString(s) {
+		if !dateRe.MatchString(s) || !validDate(s) {
 			return nil, fmt.Errorf("日期格式应为 YYYY-MM-DD")
 		}
 		return s, nil
 
 	case TypeDatetime:
 		s := strings.TrimSpace(toString(val))
-		if !datetimeRe.MatchString(s) {
+		if !datetimeRe.MatchString(s) || !validDatetime(s) {
 			return nil, fmt.Errorf("时间格式应为 YYYY-MM-DD HH:mm")
 		}
 		return strings.Replace(s, "T", " ", 1), nil
 
 	case TypeTime:
 		s := strings.TrimSpace(toString(val))
-		if !timeRe.MatchString(s) {
+		if !timeRe.MatchString(s) || !validTime(s) {
 			return nil, fmt.Errorf("时间格式应为 HH:mm")
 		}
 		return s, nil
@@ -206,6 +207,33 @@ func normalizeOne(f model.FormField, val interface{}) (interface{}, error) {
 		}
 		return s, nil
 	}
+}
+
+// validDate 校验日期真实存在（排除 2026-13-01、2026-02-30 等）。
+func validDate(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
+}
+
+// validDatetime 校验日期时间真实存在（兼容 T 分隔与可选秒）。
+func validDatetime(s string) bool {
+	s = strings.Replace(s, "T", " ", 1)
+	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04"} {
+		if _, err := time.Parse(layout, s); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// validTime 校验钟点合法（时 0-23、分 0-59、秒 0-59）。
+func validTime(s string) bool {
+	for _, layout := range []string{"15:04:05", "15:04"} {
+		if _, err := time.Parse(layout, s); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func checkOptions(f model.FormField, values []string) error {

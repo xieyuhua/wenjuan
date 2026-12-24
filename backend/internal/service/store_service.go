@@ -112,6 +112,9 @@ func (s *StoreService) Update(id uint64, req dto.StoreUpsertReq) (*model.Store, 
 	st.Phone = req.Phone
 	st.DeptID = req.DeptID
 	st.Status = req.Status
+	if st.Status != model.StatusDisabled {
+		st.Status = model.StatusEnabled
+	}
 	st.Sort = req.Sort
 	st.Remark = req.Remark
 	s.resolveDept(st)

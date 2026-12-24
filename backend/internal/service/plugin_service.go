@@ -54,21 +54,14 @@ func (s *PluginService) AdminList() ([]dto.PluginAdminView, error) {
 	}
 	out := make([]dto.PluginAdminView, 0, len(list))
 	for i := range list {
-		m := &list[i]
-		out = append(out, dto.PluginAdminView{
-			ID: m.ID, Key: m.Key, Name: m.Name, Icon: m.Icon, Description: m.Description,
-			Version: m.Version, Sort: m.Sort, Status: m.Status,
-			ScopeType: m.ScopeType, ScopeDeptIDs: m.ScopeDeptID, ScopeEmployeeIDs: m.ScopeEmpIDs,
-			Menus: parsePluginMenus(m.Menus), Builtin: m.Builtin,
-			CreatedAt: m.CreatedAt.Format("2006-01-02 15:04:05"),
-			UpdatedAt: m.UpdatedAt.Format("2006-01-02 15:04:05"),
-		})
+		out = append(out, *pluginAdminView(&list[i]))
 	}
 	return out, nil
 }
 
 // Update 修改模块（启停、可见范围、名称图标等）。
-func (s *PluginService) Update(id uint64, req dto.PluginReq) (*model.PluginModule, error) {
+// 返回与 AdminList 相同结构的视图（menus 解析为数组、scope* 字段名一致），供前端直接回显。
+func (s *PluginService) Update(id uint64, req dto.PluginReq) (*dto.PluginAdminView, error) {
 	m, err := s.repos.Plugin.Find(id)
 	if err != nil {
 		return nil, apperr.NotFound("模块不存在")
@@ -107,7 +100,19 @@ func (s *PluginService) Update(id uint64, req dto.PluginReq) (*model.PluginModul
 	if err := s.repos.Plugin.Save(m); err != nil {
 		return nil, err
 	}
-	return m, nil
+	return pluginAdminView(m), nil
+}
+
+// pluginAdminView 模块模型转后台视图（与 AdminList 保持同一结构）。
+func pluginAdminView(m *model.PluginModule) *dto.PluginAdminView {
+	return &dto.PluginAdminView{
+		ID: m.ID, Key: m.Key, Name: m.Name, Icon: m.Icon, Description: m.Description,
+		Version: m.Version, Sort: m.Sort, Status: m.Status,
+		ScopeType: m.ScopeType, ScopeDeptIDs: m.ScopeDeptID, ScopeEmployeeIDs: m.ScopeEmpIDs,
+		Menus: parsePluginMenus(m.Menus), Builtin: m.Builtin,
+		CreatedAt: m.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt: m.UpdatedAt.Format("2006-01-02 15:04:05"),
+	}
 }
 
 // parsePluginMenus 解析模块的管理端菜单（存库为 JSON 字符串）。

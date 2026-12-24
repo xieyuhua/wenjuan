@@ -195,6 +195,9 @@ func (s *OrgService) UpdateDept(id uint64, req dto.DeptUpsertReq) (*model.Depart
 	d.EnterpriseCode = strings.TrimSpace(req.EnterpriseCode)
 	d.Sort = req.Sort
 	d.Status = req.Status
+	if d.Status != model.StatusDisabled {
+		d.Status = model.StatusEnabled
+	}
 	d.Remark = req.Remark
 	// 企微部门 ID 由通讯录同步维护：请求未携带时保留原值，
 	// 否则前端部门表单（不提交该字段）每次保存都会把它清零，导致下次同步重复建部门。
@@ -228,8 +231,54 @@ func (s *OrgService) UpdateDept(id uint64, req dto.DeptUpsertReq) (*model.Depart
 				}
 			}
 		}
+		// 部门移动后同步刷新员工 / 提交记录上的部门路径快照，
+		// 否则数据权限、导出过滤仍会拿旧 path 做前缀匹配而被排除。
+		if err := s.refreshDeptSnapshotsByPath(oldPath, newPath); err != nil {
+			return nil, err
+		}
 	}
 	return d, nil
+}
+
+// refreshDeptSnapshotsByPath 把 dept_path 以 oldPath 开头的员工与提交记录改为 newPath。
+// 用 Go 侧按行重写而非 SQL 字符串函数拼接，兼容 SQLite / MySQL（两者 substr 语义不同）。
+func (s *OrgService) refreshDeptSnapshotsByPath(oldPath, newPath string) error {
+	if oldPath == "" || oldPath == newPath {
+		return nil
+	}
+	// 员工
+	var emps []struct {
+		ID       uint64
+		DeptPath string
+	}
+	if err := s.repos.Employee.DB().Model(&model.Employee{}).
+		Select("id, dept_path").Where("dept_path LIKE ?", oldPath+"%").
+		Scan(&emps).Error; err != nil {
+		return err
+	}
+	for _, e := range emps {
+		np := newPath + strings.TrimPrefix(e.DeptPath, oldPath)
+		if err := s.repos.Employee.Updates(e.ID, map[string]interface{}{"dept_path": np}); err != nil {
+			return err
+		}
+	}
+	// 提交记录快照（保留历史名称列不动，快照语义）
+	var subs []struct {
+		ID       uint64
+		DeptPath string
+	}
+	if err := s.repos.Submission.DB().Model(&model.FormSubmission{}).
+		Select("id, dept_path").Where("dept_path LIKE ?", oldPath+"%").
+		Scan(&subs).Error; err != nil {
+		return err
+	}
+	for _, x := range subs {
+		np := newPath + strings.TrimPrefix(x.DeptPath, oldPath)
+		if err := s.repos.Submission.Updates(x.ID, map[string]interface{}{"dept_path": np}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteDept 删除部门（存在下级或成员时禁止）。
@@ -354,6 +403,9 @@ func (s *OrgService) EmployeeDetail(id uint64) (*model.Employee, error) {
 
 func (s *OrgService) CreateEmployee(operator *model.Employee, req dto.EmployeeUpsertReq) (*model.Employee, error) {
 	username := strings.TrimSpace(req.Username)
+	if username == "" {
+		return nil, apperr.BadRequest("登录账号不能为空")
+	}
 	if _, err := s.repos.Employee.FindByUsername(username); err == nil {
 		return nil, apperr.Conflict("账号 %s 已存在", username)
 	}

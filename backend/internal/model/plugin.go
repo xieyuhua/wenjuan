@@ -26,7 +26,7 @@ type PluginModule struct {
 	Description string    `gorm:"size:255" json:"description"`
 	Version     string    `gorm:"size:32" json:"version"`
 	Sort        int       `gorm:"default:0" json:"sort"`
-	Status      int8      `gorm:"not null;default:1;index" json:"status"`
+	Status      int8      `gorm:"not null;index" json:"status"`
 	ScopeType   string    `gorm:"size:16;default:'all'" json:"scopeType"` // all / dept / employee
 	ScopeDeptID string    `gorm:"size:512" json:"scopeDeptIds"`           // 可见部门 ID（逗号分隔，含下级）
 	ScopeEmpIDs string    `gorm:"size:512" json:"scopeEmployeeIds"`       // 可见人员 ID（逗号分隔）

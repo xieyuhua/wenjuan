@@ -66,12 +66,12 @@ func (h *SettingHandler) Update(c *gin.Context) {
 func (h *SettingHandler) UpdateSwitch(c *gin.Context) {
 	var req struct {
 		Key   string `json:"key" binding:"required"`
-		Value bool   `json:"value"`
+		Value *bool  `json:"value" binding:"required"`
 	}
 	if !bindJSON(c, &req) {
 		return
 	}
-	items := []dto.SettingItem{{Key: req.Key, Value: strconv.FormatBool(req.Value)}}
+	items := []dto.SettingItem{{Key: req.Key, Value: strconv.FormatBool(*req.Value)}}
 	if err := h.svc.Setting.Update(service.GroupSwitch, items, currentUser(c).ID); err != nil {
 		response.Fail(c, err)
 		return
