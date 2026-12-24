@@ -5,11 +5,14 @@ import (
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	_ "golang.org/x/image/webp"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -146,41 +149,54 @@ func imageLinks(raw interface{}) []string {
 }
 
 // readLocalImage 读取 /uploads 下的图片，返回字节、扩展名与像素尺寸。
+// 按文件内容识别格式（不信任扩展名）：WebP 会被转成 PNG（Excel 不支持 WebP），
+// SVG 等无法栅格化的格式返回错误，由调用方退化为写链接文本。
 func (s *ExportService) readLocalImage(link string) ([]byte, string, int, int, error) {
 	path, err := s.localUploadPath(link)
 	if err != nil {
 		return nil, "", 0, 0, err
 	}
-	ext := strings.ToLower(filepath.Ext(path))
-	switch ext {
-	case ".png", ".jpg", ".jpeg", ".gif":
-	default:
-		return nil, "", 0, 0, os.ErrInvalid
-	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, "", 0, 0, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, "", 0, 0, err
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		return nil, "", 0, 0, os.ErrInvalid
 	}
-	if ext == ".jpeg" {
-		ext = ".jpg"
+	switch format {
+	case "png":
+		return data, ".png", cfg.Width, cfg.Height, nil
+	case "jpeg":
+		return data, ".jpg", cfg.Width, cfg.Height, nil
+	case "gif":
+		return data, ".gif", cfg.Width, cfg.Height, nil
+	case "webp":
+		img, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, "", 0, 0, err
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			return nil, "", 0, 0, err
+		}
+		return buf.Bytes(), ".png", cfg.Width, cfg.Height, nil
+	default:
+		return nil, "", 0, 0, os.ErrInvalid
 	}
-	return data, ext, cfg.Width, cfg.Height, nil
 }
 
 // localUploadPath 把 /uploads/2026/11/x.png 这类链接映射到本机上传目录下的文件。
+// 兼容带协议域名的绝对地址、URL 编码的文件名（空格 / 中文）与大小写差异。
 func (s *ExportService) localUploadPath(link string) (string, error) {
 	clean := strings.TrimSpace(link)
 	if i := strings.IndexAny(clean, "?#"); i >= 0 {
 		clean = clean[:i]
 	}
-	idx := strings.Index(clean, "/uploads/")
+	if unescaped, err := url.PathUnescape(clean); err == nil {
+		clean = unescaped
+	}
+	idx := strings.Index(strings.ToLower(clean), "/uploads/")
 	if idx < 0 {
 		return "", os.ErrInvalid
 	}
